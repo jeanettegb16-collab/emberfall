@@ -1,0 +1,33 @@
+{
+  "ashen-road": {
+    "duration_s": 26.6667,
+    "sample_rate": 44100,
+    "channels": 2,
+    "sample_peak_dbfs": -9.82,
+    "rms_dbfs": -23.97,
+    "dc_dbfs": -101.33,
+    "seam_step_dbfs": -153.87,
+    "clipped_samples": 0
+  },
+  "cooling-works": {
+    "duration_s": 26.6667,
+    "sample_rate": 44100,
+    "channels": 2,
+    "sample_peak_dbfs": -9.44,
+    "rms_dbfs": -22.99,
+    "dc_dbfs": -96.4,
+    "seam_step_dbfs": -113.52,
+    "clipped_samples": 0
+  },
+  "open-the-core": {
+    "duration_s": 17.1429,
+    "sample_rate": 44100,
+    "channels": 2,
+    "sample_peak_dbfs": -8.76,
+    "rms_dbfs": -19.98,
+    "dc_dbfs": -95.11,
+    "seam_step_dbfs": -113.53,
+    "clipped_samples": 0
+  },
+  "playback": "SDL_mixer: non-looping playback ended and looping remained active for each cue"
+}
