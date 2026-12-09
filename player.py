@@ -1,0 +1,298 @@
+"""Player controller: movement (accel, variable jump, coyote time, dash with
+i-frames, input buffering) and the data-driven attack state machine.
+"""
+import math
+import pygame
+from data import WEAPONS, WEAPON_ORDER, GRAVITY, GROUND_Y
+import combat
+
+
+class Player:
+    def __init__(self, game):
+        self.g = game
+        self.x, self.y = 120.0, float(GROUND_Y)
+        self.vx = self.vy = 0.0
+        self.hw, self.hh = 17, 56
+        self.facing = 1
+        self.on_ground = False
+        self.coyote = 0.0
+        self.jump_buf = 0.0
+        self.jumps = 0            # air jumps used since last landing (double jump)
+        self.hp = self.max_hp = 100
+        self.stamina = self.max_stamina = 100
+        self.weapon_idx = 0
+        self.atk = None          # {weapon, stage, air, phase, t, data, hitset}
+        self.dash_t = 0.0
+        self.dash_cd = 0.0
+        self.invuln = 0.0
+        self.hurt_t = 0.0
+        self.hit_flash = 0.0
+        self.combo = 0
+        self.combo_t = 0.0
+        self.sparks = 0
+        self.walk_phase = 0.0
+        self._was_air = False
+        self._trail_on = False
+
+    # ------------------------------------------------------------ stats -----
+    def recalc(self):
+        u = self.g.upgrades
+        relics = self.g.relics
+        self.max_hp = 100 + 20 * u.get("vitality", 0) + (25 if "heart" in relics else 0)
+        self.hp = min(self.hp, self.max_hp)
+
+    def dmg_mult(self):
+        return 1 + .1 * self.g.upgrades.get("edge", 0)
+
+    def stamina_regen(self):
+        return 32 * (1 + .25 * self.g.upgrades.get("breath", 0))
+
+    def dash_cost(self):
+        return 25 * (.7 if "swift" in self.g.relics else 1.0)
+
+    # ------------------------------------------------------------ shapes ----
+    def rect(self):
+        return pygame.Rect(int(self.x - self.hw), int(self.y - self.hh), self.hw * 2, self.hh)
+
+    def hurtbox(self):
+        return pygame.Rect(int(self.x - self.hw + 4), int(self.y - self.hh + 6), self.hw * 2 - 8, self.hh - 6)
+
+    # ------------------------------------------------------------- attacks --
+    @property
+    def wkey(self):
+        return WEAPON_ORDER[self.weapon_idx]
+
+    def start_attack(self, kind, stage=0):
+        W = WEAPONS[self.wkey]
+        if not self.on_ground and kind in ("light", "heavy"):
+            d = W["air"]
+            air = True
+        else:
+            d = W["combo"][stage] if kind == "light" else W["heavy"]
+            air = False
+        if self.stamina < d["cost"]:
+            return False
+        self.stamina -= d["cost"]
+        self.atk = dict(weapon=self.wkey, stage=stage, air=air, phase="startup", t=0.0,
+                        data=d, hitset=set())
+        if not air and kind == "light":
+            self.vx *= .3
+        return True
+
+    def _cancel_to(self, inp, now):
+        """Buffered next combo stage / heavy during recovery."""
+        a = self.atk
+        W = WEAPONS[a["weapon"]]
+        if not a["air"] and self.on_ground:
+            nxt = a["stage"] + 1
+            if a["data"].get("finisher") is None or True:  # allow chain into finisher
+                if nxt < len(W["combo"]) and inp.take("light", .2, now) \
+                        and self.start_attack("light", nxt):
+                    return True
+            if inp.take("heavy", .2, now) and self.start_attack("heavy"):
+                return True
+        return False
+
+    # ------------------------------------------------------------- update ---
+    def update(self, dt, inp, now):
+        g = self.g
+        self.coyote -= dt
+        self.jump_buf -= dt
+        self.dash_cd -= dt
+        self.invuln -= dt
+        self.hurt_t -= dt
+        self.hit_flash -= dt
+        self.combo_t -= dt
+        if self.combo_t <= 0:
+            self.combo = 0
+
+        # jump buffering (press event sets jump_buf)
+        if inp.take("jump", .12, now):
+            self.jump_buf = .12
+        if (self.on_ground or self.coyote > 0) and self.jump_buf > 0:
+            self.vy = -830
+            self.on_ground = False
+            self.coyote = 0.0
+            self.jump_buf = 0.0
+            self.jumps = 0
+            g.audio.sfx("jump")
+        elif not self.on_ground and self.coyote <= 0 and self.jump_buf > 0 and self.jumps < 1:
+            self.vy = -760                      # double jump
+            self.jumps += 1
+            self.jump_buf = 0.0
+            g.audio.sfx("djump")
+        if "jump" in inp.just_released and self.vy < -320:
+            self.vy = -320                       # variable jump height
+
+        moving = False
+        atk = self.atk
+        if atk is not None:
+            d = atk["data"]
+            atk["t"] += dt
+            if atk["phase"] == "startup":
+                if self.wkey == "lance" and not atk["air"] and atk["t"] > d["startup"] * .5:
+                    self.invuln = max(self.invuln, .12)   # lance thrust i-frames
+                if atk["t"] >= d["startup"]:
+                    atk["phase"] = "active"
+                    atk["t"] = 0.0
+                    g.audio.sfx("slash")
+            elif atk["phase"] == "active":
+                if d.get("lunge") and not atk["air"]:
+                    self.vx = self.facing * d["lunge"]
+                combat.resolve_player_hits(self, g)
+                # weapon trail
+                tipx = self.x + self.facing * (20 + d["box"][0] * .7)
+                tipy = self.y - 34 + math.sin(atk["t"] * 40) * 8
+                if not self._trail_on:
+                    g.fx.trail_start(WEAPONS[self.wkey]["color"])
+                    self._trail_on = True
+                g.fx.trail_point(tipx, tipy)
+                if atk["t"] >= d["active"]:
+                    atk["phase"] = "recovery"
+                    atk["t"] = 0.0
+                    g.fx.trail_end()
+                    self._trail_on = False
+            else:  # recovery - cancel windows
+                if not self._cancel_to(inp, now) and atk["t"] >= d["recovery"]:
+                    self.atk = None
+        else:
+            if self.dash_t > 0:
+                self.dash_t -= dt
+                self.vx = self.facing * 720
+                self.vy = 0.0
+            elif self.hurt_t <= 0:
+                left = "left" in inp.held
+                right = "right" in inp.held
+                if left != right:
+                    self.facing = 1 if right else -1
+                    moving = True
+                accel = 3000 if self.on_ground else 1700
+                maxrun = 340
+                if moving:
+                    self.vx += self.facing * accel * dt
+                    self.vx = max(-maxrun, min(maxrun, self.vx))
+                else:
+                    fr = 2600 if self.on_ground else 700
+                    if self.vx > 0:
+                        self.vx = max(0, self.vx - fr * dt)
+                    elif self.vx < 0:
+                        self.vx = min(0, self.vx + fr * dt)
+                # dash
+                if inp.take("dash", .15, now) and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
+                    self.stamina -= self.dash_cost()
+                    self.dash_t = .16
+                    self.dash_cd = .45
+                    self.invuln = max(self.invuln, .2)
+                    g.audio.sfx("dash")
+                    g.fx.sparks(self.x - self.facing * 14, self.y - 20, (200, 220, 255), 6)
+            # attack inputs
+            if self.hurt_t <= 0:
+                if inp.take("light", .18, now):
+                    self.start_attack("light")
+                elif inp.take("heavy", .18, now):
+                    self.start_attack("heavy")
+            if inp.take("switch", .25, now) or any(f"w{i}" in inp.just_pressed for i in range(3)):
+                self.weapon_idx = (self.weapon_idx + 1) % len(WEAPON_ORDER)
+                g.audio.sfx("switch")
+                g.fx.damage_number(self.x, self.y - self.hh - 20,
+                                   WEAPONS[self.wkey]["name"], WEAPONS[self.wkey]["color"])
+            for i in range(3):
+                if f"w{i}" in inp.just_pressed:
+                    self.weapon_idx = i
+        # stamina regen (not while dashing)
+        if self.dash_t <= 0 and self.atk is None:
+            self.stamina = min(self.max_stamina, self.stamina + self.stamina_regen() * dt)
+
+        # integrate
+        was_ground = self.on_ground
+        self.vy = min(1400, self.vy + GRAVITY * dt) if self.dash_t <= 0 else self.vy
+        self.on_ground, _ = g.level.move_entity(self, dt)
+        if self.on_ground:
+            self.coyote = .09
+            self.jumps = 0
+            if not was_ground and self._was_air:
+                g.audio.sfx("land")
+                g.fx.sparks(self.x, self.y, (150, 140, 160), 5)
+        self._was_air = not self.on_ground
+        if abs(self.vx) > 30 and self.on_ground:
+            self.walk_phase += dt * 11
+        # fell out of the world
+        if self.y > 820:
+            self.hp = 0
+            g.state = "dying"
+            g.die_t = 1.5
+            g.audio.sfx("death")
+
+    # -------------------------------------------------------------- drawing --
+    def draw(self, surf, cam, time):
+        if self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
+            return  # i-frame blink
+        ox, oy = cam.offset()
+        x = int(self.x - ox)
+        y = int(self.y - oy)
+        f = self.facing
+        walk = math.sin(self.walk_phase) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
+        air = not self.on_ground
+        # legs
+        lc = (58, 52, 66)
+        if air:
+            pygame.draw.rect(surf, lc, (x - 10, y - 22, 8, 16))
+            pygame.draw.rect(surf, lc, (x + 3, y - 24, 8, 18))
+        else:
+            pygame.draw.rect(surf, lc, (x - 10 + int(walk * 5), y - 22, 8, 22))
+            pygame.draw.rect(surf, lc, (x + 3 - int(walk * 5), y - 22, 8, 22))
+        # torso
+        pygame.draw.rect(surf, (92, 78, 96), (x - 11, y - 46, 22, 26), border_radius=5)
+        pygame.draw.rect(surf, (140, 110, 90), (x - 11, y - 34, 22, 4))  # belt
+        # head + visor
+        pygame.draw.circle(surf, (110, 96, 116), (x + f * 2, y - 52), 8)
+        pygame.draw.rect(surf, WEAPONS[self.wkey]["color"], (x + f * 2 - 4, y - 55, 9, 3))
+        # weapon arm
+        ang = 0.4
+        if self.atk:
+            a = self.atk
+            d = a["data"]
+            if a["phase"] == "startup":
+                prog = a["t"] / d["startup"]
+                ang = math.radians(-130 * prog)
+            elif a["phase"] == "active":
+                prog = a["t"] / d["active"]
+                ang = math.radians(-130 + 200 * min(1, prog * 1.4))
+            else:
+                prog = a["t"] / d["recovery"]
+                ang = math.radians(70 - 90 * prog)
+        # draw weapon rotated around shoulder
+        wsurf = _weapon_surf(self.wkey)
+        if f < 0:
+            wsurf = pygame.transform.flip(wsurf, True, False)
+        rot = pygame.transform.rotate(wsurf, -math.degrees(ang) - (90 if self.atk else 20))
+        sh = (x + f * 6, y - 40)
+        surf.blit(rot, rot.get_rect(center=sh))
+        # hit flash
+        if self.hit_flash > 0:
+            fl = pygame.Surface((40, 60), pygame.SRCALPHA)
+            fl.fill((255, 255, 255, 130))
+            surf.blit(fl, (x - 20, y - 58))
+
+
+_cache = {}
+
+
+def _weapon_surf(wkey):
+    if wkey in _cache:
+        return _cache[wkey]
+    col = WEAPONS[wkey]["color"]
+    s = pygame.Surface((16, 92), pygame.SRCALPHA)
+    if wkey == "blade":
+        pygame.draw.polygon(s, col, [(8, 0), (13, 40), (8, 78), (3, 40)])
+        pygame.draw.rect(s, (90, 60, 40), (5, 78, 6, 12))
+    elif wkey == "hammer":
+        pygame.draw.rect(s, (120, 90, 60), (5, 30, 6, 55))
+        pygame.draw.rect(s, col, (0, 0, 16, 34), border_radius=4)
+        pygame.draw.circle(s, (70, 70, 80), (8, 17), 5)
+    else:
+        pygame.draw.rect(s, (90, 140, 170), (6, 8, 4, 74))
+        pygame.draw.polygon(s, col, [(8, 0), (12, 16), (8, 30), (4, 16)])
+        pygame.draw.circle(s, col, (8, 40), 3)
+    _cache[wkey] = s
+    return s

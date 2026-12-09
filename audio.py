@@ -1,0 +1,153 @@
+"""Procedural audio: all SFX and the music loop are synthesized at startup
+from raw sample buffers - no external asset files. Independent volume for
+music and SFX, with mute toggles.
+"""
+import math
+import array
+import random
+
+SR = 22050
+
+
+def _sound(samples):
+    import pygame
+    buf = array.array("h", (max(-32767, min(32767, int(s * 32767))) for s in samples))
+    return pygame.mixer.Sound(buffer=buf.tobytes())
+
+
+def _gen(dur, fn):
+    n = int(SR * dur)
+    out = []
+    for i in range(n):
+        t = i / SR
+        p = i / n
+        out.append(max(-1.0, min(1.0, fn(t, p))))
+    return out
+
+
+def _noise(seed):
+    rnd = random.Random(seed)
+    return [rnd.uniform(-1, 1) for _ in range(int(SR))]
+
+
+class Audio:
+    def __init__(self):
+        self.ok = False
+        self.sounds = {}
+        self.music = None
+        self.music_playing = False
+        self.vol_music = 0.6
+        self.vol_sfx = 0.8
+        self.mute_music = False
+        self.mute_sfx = False
+        try:
+            import pygame
+            if not pygame.mixer.get_init():
+                pygame.mixer.pre_init(SR, -16, 1, 512)
+                pygame.mixer.init(SR, -16, 1, 512)
+            self.ok = True
+            self._build()
+        except Exception:
+            self.ok = False
+
+    # ------------------------------------------------------------ synthesis --
+    def _build(self):
+        n1, n2 = _noise(7), _noise(13)
+
+        def env(p, k=4):  # exponential-ish decay envelope
+            return (1 - p) ** k
+
+        S = self.sounds
+        S["slash"] = _sound(_gen(.12, lambda t, p: n1[int(t * SR) % SR] * env(p, 6) * .5))
+        S["hit"] = _sound(_gen(.16, lambda t, p: math.sin(2 * math.pi * 90 * t) * env(p, 4) * .8
+                               + n2[int(t * SR) % SR] * env(p, 7) * .35))
+        S["heavy_hit"] = _sound(_gen(.3, lambda t, p: math.sin(2 * math.pi * 55 * t) * env(p, 3) * .9
+                                     + n1[int(t * SR) % SR] * env(p, 5) * .4))
+        S["jump"] = _sound(_gen(.18, lambda t, p: math.sin(2 * math.pi * (240 + 320 * p) * t) * env(p, 2.5) * .3))
+        S["djump"] = _sound(_gen(.2, lambda t, p: math.sin(2 * math.pi * (360 + 520 * p) * t) * env(p, 2.5) * .3))
+        S["land"] = _sound(_gen(.1, lambda t, p: n2[int(t * SR) % SR] * env(p, 6) * .4))
+        S["dash"] = _sound(_gen(.2, lambda t, p: n1[int(t * SR) % SR] * math.sin(30 * t) * env(p, 3) * .5))
+        S["hurt"] = _sound(_gen(.22, lambda t, p: (2 * ((t * 200) % 1) - 1) * env(p, 4) * .5
+                                + n2[int(t * SR) % SR] * env(p, 5) * .3))
+        S["coin"] = _sound(_gen(.18, lambda t, p: math.sin(2 * math.pi * (990 if p < .45 else 1480) * t)
+                                * env(p, 2.5) * .3))
+        S["heal"] = _sound(_gen(.4, lambda t, p: math.sin(2 * math.pi * [523, 659, 784][int(p * 3)] * t) * env(p, 1.5) * .3))
+        S["checkpoint"] = _sound(_gen(.55, lambda t, p: (math.sin(2 * math.pi * 660 * t) + math.sin(2 * math.pi * 990 * t))
+                                               * env(p, 1.8) * .22))
+        S["switch"] = _sound(_gen(.1, lambda t, p: n1[int(t * SR) % SR] * env(p, 5) * .35))
+        S["ui"] = _sound(_gen(.06, lambda t, p: math.sin(2 * math.pi * 440 * t) * env(p, 3) * .25))
+        S["sel"] = _sound(_gen(.1, lambda t, p: math.sin(2 * math.pi * 660 * t) * env(p, 2.5) * .3))
+        S["roar"] = _sound(_gen(.7, lambda t, p: (2 * ((t * 55 + 8 * math.sin(t * 30)) % 1) - 1) * env(p, 1.6) * .6
+                                 + n2[int(t * SR) % SR] * env(p, 2) * .3))
+        S["boom"] = _sound(_gen(.45, lambda t, p: n1[int(t * SR) % SR] * math.sin(20 * t) * env(p, 2.2) * .7))
+        S["death"] = _sound(_gen(.8, lambda t, p: (2 * ((t * 160 * (1 - p)) % 1) - 1) * env(p, 1.5) * .4))
+        S["victory"] = _sound(_gen(.9, lambda t, p: math.sin(2 * math.pi * [523, 659, 784, 1046][int(p * 4)] * t)
+                                      * env(p, 1.2) * .3))
+        S["bolt"] = _sound(_gen(.14, lambda t, p: math.sin(2 * math.pi * (700 - 500 * p) * t) * env(p, 3) * .25))
+        self._music()
+
+    def _music(self):
+        """Dark 12-bar loop: square bass, quiet arp lead, noise hats."""
+        bpm = 116.0
+        beat = 60.0 / bpm
+        bars = 12
+        roots = [55.0, 55.0, 43.65, 49.0] * 3          # A A F G x3
+        n = int(SR * beat * 4 * bars)
+        out = [0.0] * n
+        hat = _noise(21)
+        for bar in range(bars):
+            r = roots[bar % 4]
+            b0 = int(bar * 4 * beat * SR)
+            # bass on beats 1 and 3
+            for k, bidx in enumerate((0, 2)):
+                start = b0 + int(bidx * beat * SR)
+                dur = int(beat * .9 * SR)
+                for i in range(dur):
+                    if start + i < n:
+                        t = i / SR
+                        out[start + i] += (2 * ((t * r) % 1) - 1) * .30 * (1 - i / dur)
+            # arp lead: 8th notes
+            for e in range(8):
+                start = b0 + int(e * beat / 2 * SR)
+                dur = int(beat / 2 * .8 * SR)
+                f = r * 4 * [1, 1.5, 2, 1.5][e % 4]
+                for i in range(dur):
+                    if start + i < n:
+                        t = i / SR
+                        out[start + i] += math.sin(2 * math.pi * f * t) * .07 * (1 - i / dur)
+            # hats on every beat
+            for bidx in range(4):
+                start = b0 + int(bidx * beat * SR)
+                for i in range(int(.03 * SR)):
+                    if start + i < n:
+                        out[start + i] += hat[i % len(hat)] * .12 * (1 - i / (.03 * SR))
+        self.music = _sound(out)
+
+    # ------------------------------------------------------------- control --
+    def sfx(self, name):
+        if not self.ok or self.mute_sfx:
+            return
+        s = self.sounds.get(name)
+        if s is not None:
+            s.set_volume(self.vol_sfx)
+            s.play()
+
+    def apply_volumes(self):
+        if not self.ok:
+            return
+        if self.music_playing and self.music is not None:
+            self.music.set_volume(0.0 if self.mute_music else self.vol_music * .8)
+
+    def play_music(self, restart=False):
+        if not self.ok or self.music is None:
+            return
+        if self.music.get_num_channels() == 0 or restart:
+            self.music.stop()
+            self.music.set_volume(0.0 if self.mute_music else self.vol_music * .8)
+            self.music.play(-1)
+            self.music_playing = True
+
+    def stop_music(self):
+        if self.ok and self.music is not None:
+            self.music.stop()
+            self.music_playing = False

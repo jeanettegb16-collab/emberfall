@@ -1,0 +1,335 @@
+"""HUD and all menu screens. Every value shown is read live from game state."""
+import pygame
+from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS
+
+
+class Fonts:
+    def __init__(self):
+        self.s = pygame.font.Font(None, 24)
+        self.m = pygame.font.Font(None, 30)
+        self.l = pygame.font.Font(None, 44)
+        self.xl = pygame.font.Font(None, 76)
+
+
+def bar(surf, x, y, w, h, frac, col, bg=(30, 26, 34)):
+    pygame.draw.rect(surf, bg, (x, y, w, h), border_radius=4)
+    if frac > 0:
+        pygame.draw.rect(surf, col, (x + 2, y + 2, max(2, int((w - 4) * max(0, min(1, frac)))), h - 4), border_radius=3)
+    pygame.draw.rect(surf, (90, 84, 100), (x, y, w, h), 1, border_radius=4)
+
+
+def draw_hud(surf, g, fonts):
+    p = g.player
+    # health
+    bar(surf, 24, 20, 260, 20, p.hp / p.max_hp, (220, 70, 60))
+    fonts.m.render
+    surf.blit(fonts.s.render(f"HP {p.hp}/{p.max_hp}", True, (255, 230, 230)), (32, 19))
+    # stamina
+    bar(surf, 24, 46, 200, 12, p.stamina / p.max_stamina, (120, 190, 220))
+    # sparks currency
+    pygame.draw.circle(surf, (255, 190, 60), (34, 82), 7)
+    surf.blit(fonts.m.render(f"{p.sparks}", True, (255, 220, 140)), (48, 70))
+    # weapon
+    w = WEAPONS[p.wkey]
+    surf.blit(fonts.m.render(w["name"], True, w["color"]), (24, 96))
+    for i, k in enumerate(WEAPON_ORDER):
+        c = WEAPONS[k]["color"] if i == p.weapon_idx else (80, 76, 90)
+        pygame.draw.rect(surf, c, (24 + i * 34, 122, 28, 6), border_radius=2)
+    surf.blit(fonts.s.render("[L] switch", True, (150, 145, 160)), (130, 112))
+    # combo counter
+    if p.combo >= 2:
+        scale = min(1.4, 1 + .1 * max(0, p.combo_t - 1.7) * 10)
+        txt = fonts.l.render(f"x{p.combo}", True, (255, 200, 90))
+        if scale != 1:
+            txt = pygame.transform.smoothscale(txt, (int(txt.get_width() * scale), int(txt.get_height() * scale)))
+        surf.blit(txt, (VIEW_W - 140, 30))
+    # active relic passives
+    rx = VIEW_W - 24
+    for key in ("ward", "heart", "swift"):
+        if key in g.relics:
+            col = {"ward": (170, 130, 255), "heart": (255, 90, 80), "swift": (160, 220, 255)}[key]
+            pygame.draw.polygon(surf, col, [(rx, 24), (rx + 8, 34), (rx, 44), (rx - 8, 34)])
+            rx -= 22
+    # boss bar
+    b = g.boss
+    if b is not None and b.state != "dying" and g.boss_active:
+        bw = 560
+        x = VIEW_W // 2 - bw // 2
+        surf.blit(fonts.m.render(b.def_["name"], True, (255, 170, 90)),
+                  (VIEW_W // 2 - fonts.m.size(b.def_["name"])[0] // 2, VIEW_H - 64))
+        bar(surf, x, VIEW_H - 48, bw, 14, b.hp / b.max_hp, (255, 90, 50))
+    # contextual prompts
+    for prompt in g.prompts:
+        wdt = fonts.m.size(prompt)[0]
+        surf.blit(fonts.m.render(prompt, True, (230, 225, 240)), (VIEW_W // 2 - wdt // 2, VIEW_H - 96))
+    # persistent control legend (subtle, bottom-left) - visible during play
+    if g.state == "play":
+        for i, line in enumerate((
+                "A/D move   W/Space jump + double jump   Shift dash",
+                "J light   K heavy   L switch weapon   E brazier   Esc pause")):
+            surf.blit(fonts.s.render(line, True, (125, 120, 135)), (16, VIEW_H - 44 + i * 20))
+
+
+# ------------------------------------------------------------------ menus ---
+class Menu:
+    """Generic vertical list menu."""
+
+    def __init__(self, title, items, on_select):
+        self.title = title
+        self.items = items          # list of (label, enabled)
+        self.sel = 0
+        self.on_select = on_select
+        self.fonts = None
+
+    def handle(self, key, fonts):
+        if key in ("up",):
+            for d in (-1, -2, -3):
+                j = (self.sel + d) % len(self.items)
+                if self.items[j][1]:
+                    self.sel = j
+                    return "ui"
+        elif key == "down":
+            for d in (1, 2, 3):
+                j = (self.sel + d) % len(self.items)
+                if self.items[j][1]:
+                    self.sel = j
+                    return "ui"
+        elif key == "confirm":
+            if self.items[self.sel][1]:
+                return "select"
+        return None
+
+    def draw(self, surf, fonts):
+        w, h = 420, 90 + len(self.items) * 38
+        x, y = VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2
+        panel(surf, x, y, w, h)
+        surf.blit(fonts.l.render(self.title, True, (255, 210, 140)),
+                  (VIEW_W // 2 - fonts.l.size(self.title)[0] // 2, y + 18))
+        for i, (label, en) in enumerate(self.items):
+            col = (240, 235, 245) if en else (90, 86, 100)
+            txt = fonts.m.render(("> " if i == self.sel else "   ") + label, True, col)
+            surf.blit(txt, (x + 60, y + 64 + i * 38))
+
+
+def panel(surf, x, y, w, h):
+    p = pygame.Surface((w, h), pygame.SRCALPHA)
+    p.fill((18, 14, 24, 235))
+    pygame.draw.rect(p, (255, 140, 60, 255), (0, 0, w, h), 2, border_radius=8)
+    surf.blit(p, (x, y))
+
+
+CONTROLS_TEXT = [
+    "A / D or Arrows ....... move",
+    "W / Space / Up ........ jump (hold = higher, again in air = double jump)",
+    "Shift .................. dash (i-frames)",
+    "J ........................ light attack (chain combos)",
+    "K ........................ heavy / special attack",
+    "L or Tab ............... switch weapon   (1/2/3 direct)",
+    "E ........................ rest at brazier (checkpoint + save)",
+    "Esc ..................... pause",
+]
+
+
+class ControlsScreen:
+    def handle(self, key):
+        return None
+
+    def draw(self, surf, fonts):
+        w, h = 560, 420
+        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
+        surf.blit(fonts.l.render("Controls", True, (255, 210, 140)),
+                  (VIEW_W // 2 - 60, VIEW_H // 2 - h // 2 + 20))
+        for i, line in enumerate(CONTROLS_TEXT):
+            surf.blit(fonts.m.render(line, True, (220, 215, 230)),
+                      (VIEW_W // 2 - w // 2 + 40, VIEW_H // 2 - h // 2 + 70 + i * 38))
+        surf.blit(fonts.s.render("Esc / Enter to go back", True, (150, 145, 160)),
+                  (VIEW_W // 2 - 90, VIEW_H // 2 + h // 2 - 34))
+
+
+class SettingsScreen:
+    SLIDER_W = 300
+
+    def __init__(self, audio):
+        self.audio = audio
+        self._focus = 0
+        self._drag = None          # row currently being dragged with the mouse
+
+    def _slider_rects(self):
+        """(track rect, grab rect) per volume slider; geometry matches draw()."""
+        w, h = 480, 300
+        x0 = VIEW_W // 2 - w // 2 + 40
+        out = []
+        for i in range(2):
+            track = pygame.Rect(x0, VIEW_H // 2 - h // 2 + 114 + i * 70, self.SLIDER_W, 12)
+            out.append((track, track.inflate(0, 16)))
+        return out
+
+    def _set_from_x(self, row, x):
+        track, _ = self._slider_rects()[row]
+        vol = round(max(0.0, min(1.0, (x - track.x) / self.SLIDER_W)), 3)
+        a = self.audio
+        if row == 0:
+            a.vol_music = vol
+        else:
+            a.vol_sfx = vol
+        a.apply_volumes()
+
+    def mouse_down(self, x, y):
+        for i, (_, grab) in enumerate(self._slider_rects()):
+            if grab.collidepoint(x, y):
+                self._drag = i
+                self._focus = i
+                self._set_from_x(i, x)
+                return True
+        return False
+
+    def mouse_move(self, x, y):
+        if self._drag is not None:
+            old = self.audio.vol_music if self._drag == 0 else self.audio.vol_sfx
+            self._set_from_x(self._drag, x)
+            new = self.audio.vol_music if self._drag == 0 else self.audio.vol_sfx
+            # audible feedback: one tick per 5% step crossed while dragging
+            return "tick" if int(new / .05) != int(old / .05) else "moved"
+        return None
+
+    def mouse_up(self):
+        self._drag = None
+
+    def handle(self, key):
+        a = self.audio
+        if key == "left":
+            if self._focus == 0:
+                a.vol_music = max(0, a.vol_music - .1)
+            else:
+                a.vol_sfx = max(0, a.vol_sfx - .1)
+            a.apply_volumes()
+            return "ui"
+        if key == "right":
+            if self._focus == 0:
+                a.vol_music = min(1, a.vol_music + .1)
+            else:
+                a.vol_sfx = min(1, a.vol_sfx + .1)
+            a.apply_volumes()
+            return "ui"
+        if key in ("up", "down"):
+            self._focus = 1 - self._focus
+            return "ui"
+        if key == "confirm":
+            if self._focus == 0:
+                a.mute_music = not a.mute_music
+            else:
+                a.mute_sfx = not a.mute_sfx
+            a.apply_volumes()
+            return "ui"
+        return None
+
+    def draw(self, surf, fonts):
+        w, h = 480, 300
+        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
+        surf.blit(fonts.l.render("Settings", True, (255, 210, 140)),
+                  (VIEW_W // 2 - 60, VIEW_H // 2 - h // 2 + 18))
+        a = self.audio
+        rows = [("Music", a.vol_music, a.mute_music), ("SFX", a.vol_sfx, a.mute_sfx)]
+        for i, (name, vol, mute) in enumerate(rows):
+            y = VIEW_H // 2 - h // 2 + 84 + i * 70
+            x0 = VIEW_W // 2 - w // 2 + 40
+            mark = "> " if self._focus == i else "   "
+            surf.blit(fonts.m.render(mark + name + ("  [muted]" if mute else ""), True,
+                                     (240, 235, 245) if self._focus == i else (180, 175, 190)),
+                      (x0, y))
+            bar(surf, x0, y + 30, self.SLIDER_W, 12, vol, (120, 190, 220))
+            hx = int(x0 + self.SLIDER_W * max(0.0, min(1.0, vol)))
+            pygame.draw.rect(surf, (235, 230, 245) if not mute else (120, 116, 130),
+                             (hx - 3, y + 26, 6, 20), border_radius=2)
+        hint = fonts.s.render("Up/Down select  drag or Left/Right volume  Enter mute  Esc back",
+                              True, (150, 145, 160))
+        surf.blit(hint, (VIEW_W // 2 - hint.get_width() // 2, VIEW_H // 2 + h // 2 - 30))
+
+
+class ForgeScreen:
+    """Upgrades: spend sparks. Purchases apply immediately to combat stats."""
+
+    def __init__(self, game):
+        self.g = game
+        self.sel = 0
+
+    def handle(self, key):
+        if key == "up":
+            self.sel = (self.sel - 1) % len(UPGRADES)
+            return "ui"
+        if key == "down":
+            self.sel = (self.sel + 1) % len(UPGRADES)
+            return "ui"
+        if key == "confirm":
+            u = UPGRADES[self.sel]
+            lvl = self.g.upgrades.get(u["key"], 0)
+            cost = u["cost"][lvl] if lvl < u["max"] else None
+            if cost is not None and self.g.player.sparks >= cost:
+                self.g.player.sparks -= cost
+                self.g.upgrades[u["key"]] = lvl + 1
+                self.g.player.recalc()
+                return "buy"
+            return "ui"
+        return None
+
+    def draw(self, surf, fonts):
+        w, h = 560, 400
+        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
+        x0 = VIEW_W // 2 - w // 2 + 30
+        y0 = VIEW_H // 2 - h // 2 + 18
+        surf.blit(fonts.l.render("The Forge", True, (255, 210, 140)), (x0, y0))
+        surf.blit(fonts.m.render(f"Sparks: {self.g.player.sparks}", True, (255, 220, 140)),
+                  (VIEW_W // 2 + w // 2 - 170, y0 + 8))
+        for i, u in enumerate(UPGRADES):
+            y = y0 + 66 + i * 62
+            lvl = self.g.upgrades.get(u["key"], 0)
+            col = (240, 235, 245) if i == self.sel else (180, 175, 190)
+            surf.blit(fonts.m.render(("> " if i == self.sel else "   ") + u["name"] + " - " + u["desc"],
+                                     True, col), (x0, y))
+            for j in range(u["max"]):
+                c = (255, 190, 60) if j < lvl else (70, 66, 80)
+                pygame.draw.rect(surf, c, (x0 + 380, y + 4 + j * 0, 14, 14), border_radius=2)
+            if lvl >= u["max"]:
+                surf.blit(fonts.s.render("MAX", True, (150, 200, 150)), (x0 + 430, y))
+            elif self.g.player.sparks >= u["cost"][lvl]:
+                surf.blit(fonts.s.render(f"{u['cost'][lvl]} sparks", True, (255, 220, 140)), (x0 + 380, y + 24))
+            else:
+                surf.blit(fonts.s.render(f"need {u['cost'][lvl]}", True, (120, 100, 90)), (x0 + 380, y + 24))
+        surf.blit(fonts.s.render("Up/Down select  Enter buy  Esc back", True, (150, 145, 160)),
+                  (x0, VIEW_H // 2 + h // 2 - 30))
+
+
+class InventoryScreen:
+    def __init__(self, game):
+        self.g = game
+
+    def handle(self, key):
+        return None
+
+    def draw(self, surf, fonts):
+        w, h = 560, 420
+        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
+        x0 = VIEW_W // 2 - w // 2 + 30
+        y0 = VIEW_H // 2 - h // 2 + 18
+        surf.blit(fonts.l.render("Inventory", True, (255, 210, 140)), (x0, y0))
+        y = y0 + 60
+        for i, k in enumerate(WEAPON_ORDER):
+            wdef = WEAPONS[k]
+            mark = "[equipped]" if i == self.g.player.weapon_idx else ""
+            surf.blit(fonts.m.render(f"{wdef['name']} {mark}", True, wdef["color"]), (x0, y))
+            y += 34
+        y += 14
+        surf.blit(fonts.m.render("Relics found:", True, (200, 195, 210)), (x0, y))
+        y += 34
+        if not self.g.relics:
+            surf.blit(fonts.s.render("- none yet (search the ruins)", True, (130, 126, 140)), (x0 + 10, y))
+        for key in ("ward", "heart", "swift"):
+            if key in self.g.relics:
+                r = RELICS[key]
+                surf.blit(fonts.s.render(f"- {r['name']}: {r['desc']}", True, (230, 225, 240)), (x0 + 10, y))
+                y += 28
+        y += 16
+        p = self.g.player
+        surf.blit(fonts.s.render(f"Max HP {p.max_hp}   Damage x{p.dmg_mult():.2f}   Sparks earned {self.g.sparks_earned}",
+                                 True, (170, 165, 180)), (x0, y))
+        surf.blit(fonts.s.render("Esc back", True, (150, 145, 160)), (x0, VIEW_H // 2 + h // 2 - 30))

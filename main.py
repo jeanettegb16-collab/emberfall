@@ -1,0 +1,782 @@
+"""EMBERFALL - a 2D side-scrolling hack & slash.
+
+Own engine: fixed-timestep game loop, hand-rolled physics/combat/AI,
+procedural graphics and audio. Run:  python main.py
+"""
+import os
+import sys
+import random
+import pygame
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from data import VIEW_W, VIEW_H, WEAPONS, GROUND_Y, BOSS_X
+from level import Level, make_camera
+from fx import FX
+from audio import Audio
+from player import Player
+from enemies import Enemy, Boss
+import hud
+import savegame
+
+KEYMAP = {
+    pygame.K_a: "left", pygame.K_LEFT: "left",
+    pygame.K_d: "right", pygame.K_RIGHT: "right",
+    pygame.K_w: "jump", pygame.K_SPACE: "jump", pygame.K_UP: "jump",
+    pygame.K_j: "light", pygame.K_k: "heavy",
+    pygame.K_LSHIFT: "dash", pygame.K_RSHIFT: "dash",
+    pygame.K_l: "switch", pygame.K_TAB: "switch",
+    pygame.K_1: "w0", pygame.K_2: "w1", pygame.K_3: "w2",
+    pygame.K_e: "interact",
+}
+
+
+class Input:
+    def __init__(self):
+        self.held = set()
+        self.just_pressed = set()
+        self.just_released = set()
+        self.buf = {}
+        self._n = 0
+        self.consumed = set()
+
+    def press(self, a, now):
+        if a in self.held:
+            return
+        self.held.add(a)
+        self.just_pressed.add(a)
+        self.buf[a] = (now, self._n)
+        self._n += 1
+
+    def release(self, a):
+        if a in self.held:
+            self.held.discard(a)
+            self.just_released.add(a)
+
+    def take(self, a, window, now):
+        b = self.buf.get(a)
+        if b and now - b[0] <= window and b[1] not in self.consumed:
+            self.consumed.add(b[1])
+            if len(self.consumed) > 4096:
+                self.consumed = set(list(self.consumed)[-2048:])
+            return True
+        return False
+
+    def end_frame(self):
+        self.just_pressed.clear()
+        self.just_released.clear()
+
+
+class Game:
+    """Holds all gameplay state; scenes are its states:
+    menu, play, pause (+sub-screens), dying, gameover, victory_seq, victory."""
+
+    def __init__(self, audio, fonts):
+        self.audio = audio
+        self.fonts = fonts
+        self.inp = Input()
+        self.level = Level()
+        self.cam = make_camera()
+        self.fx = FX(self.cam)
+        self.fx.init_fonts()
+        self.state = "menu"
+        self.time = 0.0            # play time (seconds, excludes menus)
+        self.clock = 0.0           # logical game clock for input buffering
+        self.menu_sel = 0
+        self.sub = None            # pause sub-screen object
+        self.upgrades = {"vitality": 0, "edge": 0, "breath": 0, "guard": 0}
+        self.relics = set()
+        self.sparks_earned = 0
+        self.damage_dealt = 0
+        self.deaths = 0
+        self.checkpoint_idx = 0
+        self.boss = None
+        self.boss_active = False
+        self.die_t = 0.0
+        self.victory_t = 0.0
+        self.prompts = []
+        self.player = None
+        self.enemies = []
+        self.projectiles = []
+
+    # ---------------------------------------------------------- lifecycle --
+    def new_game(self):
+        self.level = Level()
+        self.player = Player(self)
+        self.upgrades = {"vitality": 0, "edge": 0, "breath": 0, "guard": 0}
+        self.relics = set()
+        self.sparks_earned = 0
+        self.damage_dealt = 0
+        self.deaths = 0
+        self.time = 0.0
+        self.checkpoint_idx = 0
+        self.boss = None
+        self.boss_active = False
+        self.projectiles = []
+        self.player.recalc()
+        self.reset_enemies()
+        self.state = "play"
+        self.audio.play_music(restart=True)
+
+    def load_game(self, d):
+        self.new_game()
+        self.upgrades = dict(d.get("upgrades", self.upgrades))
+        self.relics = set(d.get("relics", []))
+        self.player.sparks = d.get("sparks", 0)
+        self.sparks_earned = d.get("sparks_earned", 0)
+        self.deaths = d.get("deaths", 0)
+        self.checkpoint_idx = d.get("checkpoint", 0)
+        self.player.recalc()
+        self.player.hp = min(d.get("hp", self.player.max_hp), self.player.max_hp)
+        cp = self.level.checkpoints[self.checkpoint_idx]
+        self.player.x = float(cp["x"] + 40)
+        for c in self.level.checkpoints[:self.checkpoint_idx + 1]:
+            c["active"] = True
+        taken = set(d.get("taken", []))
+        for lst in (self.level.coins, self.level.heals, self.level.relics):
+            for it in lst:
+                if it["id"] in taken:
+                    it["taken"] = True
+        # relics already collected are equipped
+        self.relics = {r["key"] for r in self.level.relics if r["taken"]}
+        if d.get("boss_dead"):
+            self.boss_active = False
+            self._boss_done = True
+        else:
+            self._boss_done = False
+        self.state = "play"
+        self.audio.play_music(restart=True)
+
+    def reset_enemies(self):
+        from data import SPAWNERS
+        self.enemies = [Enemy(kind, x, GROUND_Y) for kind, x in SPAWNERS]
+        self.projectiles = []
+        if not getattr(self, "_boss_done", False):
+            self.boss = Boss(BOSS_X, GROUND_Y)
+        else:
+            self.boss = None
+
+    def spawn_enemy(self, kind, x):
+        e = Enemy(kind, x, GROUND_Y)
+        self.enemies.append(e)
+
+    # ------------------------------------------------------------- saving --
+    def collect_save(self):
+        p = self.player
+        taken = [c["id"] for c in self.level.coins if c["taken"]]
+        taken += [h["id"] for h in self.level.heals if h["taken"]]
+        taken += [r["id"] for r in self.level.relics if r["taken"]]
+        return dict(sparks=p.sparks, hp=int(p.hp), upgrades=self.upgrades,
+                    relics=sorted(self.relics), sparks_earned=self.sparks_earned,
+                    deaths=self.deaths, checkpoint=self.checkpoint_idx,
+                    taken=taken, boss_dead=getattr(self, "_boss_done", False),
+                    vol_music=self.audio.vol_music, vol_sfx=self.audio.vol_sfx)
+
+    def save_now(self):
+        savegame.save(self.collect_save())
+
+    # ------------------------------------------------------------- update --
+    def update(self, dt):
+        self.time += dt if self.state == "play" else 0.0
+        self.clock += dt
+        now = self.clock
+        if self.state == "play":
+            p = self.player
+            self.prompts = []
+            # checkpoint prompt + rest
+            for i, c in enumerate(self.level.checkpoints):
+                if abs(p.x - c["x"]) < 56 and abs(p.y - c["y"]) < 40:
+                    self.prompts.append("E - Rest at brazier (heal + save)")
+                    if self.inp.take("interact", .3, now) and p.on_ground and p.atk is None:
+                        p.hp = p.max_hp
+                        p.stamina = p.max_stamina
+                        for j in range(i + 1):
+                            self.level.checkpoints[j]["active"] = True
+                        self.checkpoint_idx = i
+                        self.save_now()
+                        self.audio.sfx("checkpoint")
+                        self.fx.burst(c["x"], c["y"] - 60, (255, 190, 80), 14, 200, 4, .6)
+            # player
+            p.update(dt, self.inp, now)
+            # pickups
+            c = self.level.coin_at(p.x, p.y - 20)
+            if c:
+                c["taken"] = True
+                p.sparks += c["v"]
+                self.sparks_earned += c["v"]
+                self.audio.sfx("coin")
+                self.fx.damage_number(c["x"], c["y"] - 10, f"+{c['v']}", (255, 200, 90))
+            h = self.level.heal_at(p.x, p.y - 20)
+            if h:
+                h["taken"] = True
+                p.hp = min(p.max_hp, p.hp + 30)
+                self.audio.sfx("heal")
+                self.fx.damage_number(h["x"], h["y"] - 10, "+30 HP", (120, 255, 140))
+            r = self.level.relic_at(p.x, p.y - 20)
+            if r:
+                r["taken"] = True
+                self.relics.add(r["key"])
+                p.recalc()
+                from data import RELICS
+                self.audio.sfx("checkpoint")
+                self.fx.damage_number(r["x"], r["y"] - 14, RELICS[r["key"]]["name"], (200, 170, 255), True)
+            # hazards
+            hz = self.level.hazard_hit(p.rect())
+            if hz == "spike" and p.invuln <= 0:
+                import combat
+                p.hp -= max(1, int(15 * (1 - .12 * self.upgrades.get("guard", 0))))
+                p.invuln = .9
+                p.hit_flash = .15
+                p.vy = -560
+                self.fx.damage_number(p.x, p.y - 70, "SPIKES", (255, 120, 80))
+                self.audio.sfx("hurt")
+                if p.hp <= 0:
+                    p.hp = 0
+                    self.state = "dying"
+                    self.die_t = 1.5
+            elif hz == "lava":
+                p.hp = 0
+                self.state = "dying"
+                self.die_t = 1.5
+                self.audio.sfx("death")
+            # boss activation
+            if self.boss is not None and not self.boss_active and p.x > BOSS_X - 500:
+                self.boss_active = True
+                self.audio.sfx("roar")
+                self.fx.shake(8, .6)
+            # enemies
+            for e in list(self.enemies):
+                e.update(dt, p, self)
+                if e.state == "dying" and e.death_t <= 0:
+                    self.enemies.remove(e)
+            if self.boss is not None:
+                self.boss.update(dt, p, self)
+                if self.boss.state == "dying" and self.boss.death_t <= 0 and self.state == "play":
+                    self._boss_done = True
+                    self.state = "victory_seq"
+                    self.victory_t = 2.6
+                    self.audio.sfx("victory")
+            # projectiles
+            for pr in list(self.projectiles):
+                pr["life"] -= dt
+                pr["x"] += pr["vx"] * dt
+                pr["y"] += pr["vy"] * dt
+                dead = pr["life"] <= 0 or self.level.point_in_solid(pr["x"], pr["y"])
+                if not dead:
+                    hb = pygame.Rect(int(pr["x"] - pr["r"]), int(pr["y"] - pr["r"]), pr["r"] * 2, pr["r"] * 2)
+                    if hb.colliderect(p.hurtbox()):
+                        import combat
+                        combat.enemy_hit_player(self, pr["src"], pr["dmg"], hb)
+                        dead = True
+                if dead:
+                    self.projectiles.remove(pr)
+                    self.fx.sparks(pr["x"], pr["y"], pr["color"], 4)
+            # camera + fx
+            look = p.facing * 70
+            self.cam.update(p.x - VIEW_W / 2 + look, dt)
+            self.fx.update(dt, self.cam.x)
+        elif self.state == "dying":
+            self.die_t -= dt
+            self.player.vy = min(1400, self.player.vy + 2300 * dt)
+            self.player.y += self.player.vy * dt
+            self.fx.update(dt, self.cam.x)
+            if self.die_t <= 0:
+                self.state = "gameover"
+        elif self.state == "victory_seq":
+            sdt = dt * .35          # slow-mo presentation
+            for e in list(self.enemies):
+                e.update(sdt, self.player, self)
+            if self.boss is not None:
+                self.boss.update(sdt, self.player, self)
+            self.fx.update(dt, self.cam.x)
+            self.victory_t -= dt
+            if random.random() < .4:
+                self.fx.burst(self.boss.x if self.boss else self.player.x,
+                              (self.boss.y - 60) if self.boss else self.player.y - 30,
+                              (255, 170, 60), 8, 300, 5, .7)
+            if self.victory_t <= 0:
+                self.state = "victory"
+                self.save_now()
+        # menus: no world update
+
+    def respawn(self):
+        p = self.player
+        cp = self.level.checkpoints[self.checkpoint_idx]
+        p.x = float(cp["x"] + 40)
+        p.y = float(GROUND_Y)
+        p.vx = p.vy = 0
+        p.jumps = 0
+        p.hp = p.max_hp
+        p.stamina = p.max_stamina
+        p.invuln = 1.2
+        p.atk = None
+        self.level.respawn_heals()
+        self.reset_enemies()
+        if getattr(self, "_boss_done", False):
+            self.boss = None
+        self.state = "play"
+
+    # ------------------------------------------------------------ events ---
+    def handle_key(self, keyname, is_down):
+        """keyname from KEYMAP or 'esc'. Returns nothing; mutates state."""
+        if self.state in ("menu",):
+            self._menu_key(keyname, is_down)
+        elif self.state == "play":
+            if keyname == "esc" and is_down:
+                self.state = "pause"
+                self.sub = None
+                self.audio.sfx("ui")
+            elif is_down:
+                self.inp.press(keyname, self.clock)
+            else:
+                self.inp.release(keyname)
+        elif self.state == "pause":
+            self._pause_key(keyname, is_down)
+        elif self.state in ("gameover", "victory"):
+            if not is_down:
+                return
+            if keyname == "confirm" or keyname == "interact":
+                self.respawn()
+            elif keyname == "esc":
+                self._to_menu()
+        elif self.state == "controls":
+            if is_down and keyname in ("esc", "confirm", "interact"):
+                self.state = "menu"
+                self.audio.sfx("ui")
+        elif self.state == "settings":
+            if not is_down:
+                return
+            if keyname == "esc":
+                self.state = "menu"
+            else:
+                r = self.settings.handle(keyname)
+                if r:
+                    self.audio.sfx("ui")
+        elif self.state == "dying":
+            pass
+
+    def _menu_key(self, k, down):
+        if not down:
+            return
+        items = ["New Game", ("Continue", savegame.exists()), "Controls", "Settings", "Quit"]
+        n = len(items)
+        if k == "up":
+            self.menu_sel = (self.menu_sel - 1) % n
+            self.audio.sfx("ui")
+        elif k == "down":
+            self.menu_sel = (self.menu_sel + 1) % n
+            self.audio.sfx("ui")
+        elif k in ("confirm", "interact"):
+            it = items[self.menu_sel]
+            if isinstance(it, tuple) and not it[1]:
+                return
+            name = it[0] if isinstance(it, tuple) else it
+            self.audio.sfx("sel")
+            if name == "New Game":
+                self.new_game()
+            elif name == "Continue":
+                d = savegame.load()
+                if d:
+                    self.load_game(d)
+            elif name == "Controls":
+                self.state = "controls"
+            elif name == "Settings":
+                self.settings = hud.SettingsScreen(self.audio)
+                self.state = "settings"
+            elif name == "Quit":
+                pygame.event.post(pygame.Event(pygame.QUIT))
+
+    def _pause_key(self, k, down):
+        if not down:
+            return
+        sub = self.sub
+        if isinstance(sub, (hud.ForgeScreen, hud.SettingsScreen, hud.InventoryScreen, hud.ControlsScreen)):
+            r = sub.handle(k)
+            if r == "buy":
+                self.audio.sfx("sel")
+            elif r:
+                self.audio.sfx("ui")
+            if k == "esc" or (r is None and k in ("confirm",)) and isinstance(sub, hud.ControlsScreen):
+                self.sub = None
+            return
+        items = [("Resume", True), ("The Forge (upgrades)", True), ("Inventory", True),
+                 ("Controls", True), ("Settings", True), ("Save & Quit to Title", True)]
+        if k == "esc":
+            self.state = "play"
+            self.audio.sfx("ui")
+            return
+        m = getattr(self, "_pause_menu", None)
+        if m is None:
+            self._pause_menu = hud.Menu("Paused", items, None)
+            m = self._pause_menu
+        if k in ("up", "down"):
+            r = m.handle(k, self.fonts)
+            if r:
+                self.audio.sfx("ui")
+            return
+        if k in ("confirm", "interact"):
+            name = items[m.sel][0] if isinstance(items[m.sel], tuple) else items[m.sel]
+            self.audio.sfx("sel")
+            if name == "Resume":
+                self.state = "play"
+            elif name.startswith("The Forge"):
+                self.sub = hud.ForgeScreen(self)
+            elif name == "Inventory":
+                self.sub = hud.InventoryScreen(self)
+            elif name == "Controls":
+                self.sub = hud.ControlsScreen()
+            elif name == "Settings":
+                self.sub = hud.SettingsScreen(self.audio)
+            elif name.startswith("Save"):
+                self.save_now()
+                self._to_menu()
+
+    def _to_menu(self):
+        self.state = "menu"
+        self.sub = None
+        getattr(self, "_pause_menu", None) and setattr(self, "_pause_menu", None)
+        self.menu_sel = 0
+
+    # ------------------------------------------------------------ render ---
+    def render(self, surf):
+        if self.state == "menu":
+            self._draw_title(surf)
+            return
+        if self.player is None:          # settings/controls from title menu - no world yet
+            surf.fill((10, 8, 14))
+            if self.state == "controls":
+                hud.ControlsScreen().draw(surf, self.fonts)
+            else:
+                self.settings.draw(surf, self.fonts)
+            return
+        # world
+        self.level.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
+        ents = [e for e in self.enemies]
+        if self.boss is not None:
+            ents.append(self.boss)
+        ents.sort(key=lambda e: e.y)
+        for pr in self.projectiles:
+            pygame.draw.circle(surf, pr["color"], (int(pr["x"] - self.cam.x), int(pr["y"] - self.cam.y)), pr["r"])
+            pygame.draw.circle(surf, (255, 250, 230), (int(pr["x"] - self.cam.x), int(pr["y"] - self.cam.y)), max(1, pr["r"] // 2))
+        for e in ents:
+            e.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
+        if self.player is not None:
+            self.player.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
+        self.fx.draw(surf)
+        hud.draw_hud(surf, self, self.fonts)
+        t = pygame.time.get_ticks() / 1000.0
+        if self.state == "pause":
+            dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+            dark.fill((8, 6, 12, 170))
+            surf.blit(dark, (0, 0))
+            sub = self.sub
+            if isinstance(sub, hud.ControlsScreen):
+                sub.draw(surf, self.fonts)
+            elif isinstance(sub, hud.SettingsScreen):
+                sub.draw(surf, self.fonts)
+            elif isinstance(sub, hud.ForgeScreen):
+                sub.draw(surf, self.fonts)
+            elif isinstance(sub, hud.InventoryScreen):
+                sub.draw(surf, self.fonts)
+            else:
+                m = getattr(self, "_pause_menu", None)
+                if m is None:
+                    items = [("Resume", True), ("The Forge (upgrades)", True), ("Inventory", True),
+                             ("Controls", True), ("Settings", True), ("Save & Quit to Title", True)]
+                    self._pause_menu = hud.Menu("Paused", items, None)
+                    m = self._pause_menu
+                m.draw(surf, self.fonts)
+        elif self.state in ("gameover",):
+            dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+            dark.fill((20, 4, 6, 190))
+            surf.blit(dark, (0, 0))
+            self._center_text(surf, "You fell to ash", (255, 110, 80), 76)
+            self._center_text(surf, f"Sparks earned: {self.sparks_earned}   Damage dealt: {self.damage_dealt}",
+                              (230, 225, 240), 30, dy=70)
+            self._center_text(surf, "Enter - rise again at the brazier      Esc - title", (180, 175, 190), 26, dy=120)
+        elif self.state in ("victory_seq", "victory"):
+            dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+            dark.fill((10, 8, 4, min(190, int(190 * (1 - self.victory_t / 2.6)) if self.state == "victory_seq" else 150)))
+            surf.blit(dark, (0, 0))
+            if self.state == "victory":
+                self._center_text(surf, "THE FURNACE WARDEN FALLS", (255, 200, 90), 64)
+                self._center_text(surf, f"Time {int(self.time // 60):02d}:{int(self.time % 60):02d}    "
+                                        f"Sparks {self.sparks_earned}    Damage {self.damage_dealt}    Deaths {self.deaths}",
+                                  (230, 225, 240), 28, dy=60)
+                self._center_text(surf, "The ember road is clear. EMBERFALL ends - for now.", (200, 190, 210), 26, dy=105)
+                self._center_text(surf, "Enter - play again      Esc - title", (180, 175, 190), 24, dy=150)
+        elif self.state in ("controls", "settings"):
+            dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+            dark.fill((8, 6, 12, 200))
+            surf.blit(dark, (0, 0))
+            if self.state == "controls":
+                hud.ControlsScreen().draw(surf, self.fonts)
+            else:
+                self.settings.draw(surf, self.fonts)
+
+    def _center_text(self, surf, txt, col, size, dy=0):
+        f = self.fonts.xl if size >= 60 else (self.fonts.l if size >= 40 else (self.fonts.m if size >= 28 else self.fonts.s))
+        img = f.render(txt, True, col)
+        surf.blit(img, (VIEW_W // 2 - img.get_width() // 2, VIEW_H // 2 + dy - img.get_height() // 2))
+
+    def _draw_title(self, surf):
+        t = pygame.time.get_ticks() / 1000.0
+        sky = pygame.Surface((VIEW_W, VIEW_H))
+        for y in range(VIEW_H):
+            f = y / VIEW_H
+            c = tuple(int(a + (b - a) * f) for a, b in zip((12, 9, 24), (58, 26, 28)))
+            pygame.draw.line(sky, c, (0, y), (VIEW_W, y))
+        surf.blit(sky, (0, 0))
+        for i in range(40):
+            x = int((i * 173 + t * 20) % VIEW_W)
+            y = int(VIEW_H - ((i * 97 + t * 40) % VIEW_H))
+            pygame.draw.rect(surf, (255, 130, 40), (x, y, 2, 2))
+        title = self.fonts.xl.render("EMBERFALL", True, (255, 150, 60))
+        glow = pygame.transform.smoothscale(title, (title.get_width() + 8, title.get_height() + 8))
+        surf.blit(glow, (VIEW_W // 2 - glow.get_width() // 2, 120))
+        surf.blit(title, (VIEW_W // 2 - title.get_width() // 2, 124))
+        sub = self.fonts.m.render("a side-scrolling hack & slash through the ash", True, (200, 180, 190))
+        surf.blit(sub, (VIEW_W // 2 - sub.get_width() // 2, 205))
+        items = ["New Game", "Continue" if savegame.exists() else "Continue (no save)",
+                 "Controls", "Settings", "Quit"]
+        for i, name in enumerate(items):
+            en = not (i == 1 and not savegame.exists())
+            col = (255, 230, 180) if i == self.menu_sel else ((190, 185, 200) if en else (90, 86, 100))
+            img = self.fonts.l.render(("> " if i == self.menu_sel else "   ") + name, True, col)
+            surf.blit(img, (VIEW_W // 2 - 100, 300 + i * 52))
+        ver = self.fonts.s.render("v1.0 - built from scratch: own loop, physics, combat, AI, procedural audio",
+                                  True, (120, 114, 130))
+        surf.blit(ver, (VIEW_W // 2 - ver.get_width() // 2, VIEW_H - 36))
+
+    # --------------------------------------------------------------- test --
+    def script_frame(self, frame):
+        """Headless scripted input for automated testing."""
+        now = self.clock
+        i = self.inp
+        for a in getattr(self, "_pend_rel", set()):
+            i.release(a)
+        self._pend_rel = set()
+        if frame == 160:                      # stand and fight the first ashlings
+            self.player.x = 700.0
+        if frame < 160 or frame >= 430:
+            if frame % 30 < 20:
+                i.held.add("right")
+            else:
+                i.held.discard("right")
+        else:
+            i.held.discard("right")
+        presses = ((60, "jump"), (150, "light"))
+        presses += tuple((f, "light") for f in range(170, 420, 25))
+        presses += ((300, "heavy"), (340, "jump"), (440, "switch"), (460, "light"),
+                    (480, "light"), (520, "heavy"), (560, "w2"), (590, "light"),
+                    (610, "light"), (640, "jump"), (700, "dash"))
+        for f, a in presses:
+            if frame == f:
+                i.press(a, now)
+                if a != "jump":
+                    self._pend_rel.add(a)      # release next frame
+        if frame == 341 or frame == 641:
+            i.release("jump")
+
+
+def _settings_screen(game):
+    """Active SettingsScreen (title menu or pause sub-screen), else None."""
+    if game.state == "settings":
+        return getattr(game, "settings", None)
+    if game.state == "pause" and isinstance(game.sub, hud.SettingsScreen):
+        return game.sub
+    return None
+
+
+def main():
+    os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    pygame.mixer.pre_init(22050, -16, 1, 512)
+    pygame.init()
+    screen = pygame.display.set_mode((VIEW_W, VIEW_H))
+    pygame.display.set_caption("EMBERFALL")
+    clock = pygame.time.Clock()
+    audio = Audio()
+    fonts = hud.Fonts()
+    game = Game(audio, fonts)
+    running = True
+    down_keys = set()   # physically held keys; filters auto-repeat (pygame-ce has no ev.repeat)
+    while running:
+        dt = min(.1, clock.tick(60) / 1000.0)
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:
+                running = False
+            elif ev.type == pygame.KEYDOWN:
+                if ev.key in down_keys:
+                    continue                      # auto-repeat of a held key
+                down_keys.add(ev.key)
+                if game.state in ("menu", "pause") and ev.key in (pygame.K_UP, pygame.K_DOWN):
+                    # menus navigate with Up/Down; during play K_UP is "jump"
+                    k = "up" if ev.key == pygame.K_UP else "down"
+                else:
+                    k = KEYMAP.get(ev.key)
+                if k:
+                    game.handle_key(k, True)
+                elif ev.key == pygame.K_ESCAPE:
+                    game.handle_key("esc", True)
+                elif ev.key == pygame.K_RETURN:
+                    game.handle_key("confirm", True)
+            elif ev.type == pygame.KEYUP:
+                down_keys.discard(ev.key)
+                k = KEYMAP.get(ev.key)
+                if k:
+                    game.handle_key(k, False)
+            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                s = _settings_screen(game)
+                if s is not None and s.mouse_down(*ev.pos):
+                    game.audio.sfx("ui")
+            elif ev.type == pygame.MOUSEMOTION:
+                s = _settings_screen(game)
+                if s is not None:
+                    r = s.mouse_move(*ev.pos)
+                    if r == "tick":      # audible feedback while dragging
+                        game.audio.sfx("ui")
+            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                s = _settings_screen(game)
+                if s is not None:
+                    s.mouse_up()
+        # settings/controls screens (from menu) handle keys directly
+        if game.state in ("settings",):
+            pass
+        game.update(dt)
+        game.render(screen)
+        pygame.display.flip()
+        game.inp.end_frame()
+    return 0
+
+
+def run_test():
+    """Headless scripted playthrough: exercises movement, combat, weapons,
+enemies, boss, damage, death/respawn and save/load. Prints PASS/FAIL."""
+    os.environ["SDL_VIDEODRIVER"] = "dummy"
+    os.environ["SDL_AUDIODRIVER"] = "dummy"
+    pygame.mixer.pre_init(22050, -16, 1, 512)
+    pygame.init()
+    screen = pygame.display.set_mode((VIEW_W, VIEW_H))
+    audio = Audio()
+    fonts = hud.Fonts()
+    game = Game(audio, fonts)
+    errors = []
+
+    def shot(name):
+        try:
+            pygame.image.save(screen, name)
+        except Exception as e:
+            errors.append(f"screenshot {name}: {e}")
+
+    # menu render
+    game.render(screen)
+    shot("shot_menu.png")
+    # start new game
+    game.new_game()
+    p = game.player
+    frames_hit = 0
+    prev_combo = 0
+    for frame in range(1500):
+        try:
+            game.script_frame(frame)
+            game.update(1 / 60)
+            game.render(screen)
+            pygame.display.flip()
+            game.inp.end_frame()
+            frames_hit += p.combo - prev_combo if p.combo > prev_combo else 0
+            prev_combo = p.combo
+            if frame == 400:
+                shot("shot_play.png")
+            # teleport to boss arena for the fight test
+            if frame == 800:
+                if game.state != "play":      # died on the way: respawn (tested)
+                    game.respawn()
+                p.x, p.y = BOSS_X - 260.0, float(GROUND_Y)
+                game.boss_active = True
+            if frame == 1100:
+                shot("shot_boss.png")
+        except Exception as e:
+            errors.append(f"frame {frame}: {type(e).__name__}: {e}")
+            break
+    # force a death + respawn
+    try:
+        p.hp = 1
+        p.invuln = 0                  # clear i-frames left by the scripted fight
+        import combat
+        fake = Enemy("ashling", p.x + 30, GROUND_Y)
+        box = pygame.Rect(int(p.x - 20), int(p.y - 40), 40, 40)
+        combat.enemy_hit_player(game, fake, 50, box)
+        if game.state == "dying":
+            for _ in range(120):
+                game.update(1 / 60)
+        assert game.state == "gameover", f"expected gameover, got {game.state}"
+        game.respawn()
+        assert game.state == "play" and p.hp == p.max_hp
+    except Exception as e:
+        errors.append(f"death/respawn: {type(e).__name__}: {e}")
+    # save/load roundtrip
+    try:
+        p.sparks = 421
+        game.save_now()
+        d = savegame.load()
+        assert d and d["sparks"] == 421, f"save roundtrip failed: {d}"
+        game.load_game(d)
+        assert game.player.sparks == 421
+    except Exception as e:
+        errors.append(f"save/load: {type(e).__name__}: {e}")
+    # settings volume slider (mouse grab/drag)
+    try:
+        prev_state = game.state
+        game.settings = hud.SettingsScreen(game.audio)
+        game.state = "settings"
+        s = game.settings
+        track, _ = s._slider_rects()[0]
+        assert s.mouse_down(track.x + 150, track.centery) is True, "grab mid-track failed"
+        assert abs(game.audio.vol_music - .5) < .02, f"mid grab: {game.audio.vol_music}"
+        assert s.mouse_move(track.right, track.centery), "drag to right end failed"
+        assert game.audio.vol_music == 1.0, f"drag to right end: {game.audio.vol_music}"
+        s.mouse_up()
+        assert s.mouse_down(track.x + 30, track.centery) is True
+        assert abs(game.audio.vol_music - .1) < .02, f"drag to left: {game.audio.vol_music}"
+        s.mouse_up()
+        t2, _ = s._slider_rects()[1]
+        assert s.mouse_down(t2.x + 100, t2.centery) is True, "grab SFX row failed"
+        assert abs(game.audio.vol_sfx - round(100 / 300, 3)) < .02, f"sfx drag: {game.audio.vol_sfx}"
+        s.mouse_up()
+        game.render(screen)
+        shot("shot_settings.png")
+        game.state = prev_state
+    except Exception as e:
+        errors.append(f"volume slider: {type(e).__name__}: {e}")
+    # boss kill -> victory
+    try:
+        game.boss = Boss(BOSS_X, GROUND_Y)
+        game.boss_active = True
+        game.player.x = BOSS_X - 100.0
+        game.boss.hp = 1
+        import combat as ct
+        hb = pygame.Rect(int(game.boss.x - 60), int(game.boss.y - 100), 120, 100)
+        game.player.atk = dict(data=dict(dmg=50, box=(120, 100), kb=(0, -100), stun=.3),
+                               hitset=set(), weapon="blade")
+        ct._apply_hit(game.player, game.boss, game)
+        game.player.atk = None
+        assert game.boss.state == "dying", f"boss not dying: {game.boss.state}"
+        for _ in range(300):
+            game.update(1 / 60)
+        assert game.state == "victory", f"expected victory, got {game.state}"
+        game.render(screen)
+        shot("shot_victory.png")
+    except Exception as e:
+        errors.append(f"boss/victory: {type(e).__name__}: {e}")
+    print(f"play frames ok, combo hits landed: {frames_hit}, sparks: {p.sparks}, "
+          f"damage dealt: {game.damage_dealt}, enemies alive: {len(game.enemies)}")
+    if errors:
+        print("TEST FAILURES:")
+        for e in errors[:10]:
+            print("  -", e)
+        return 1
+    print("ALL TESTS PASSED")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(run_test() if os.environ.get("EMBERFALL_TEST") else main())
