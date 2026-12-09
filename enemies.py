@@ -67,7 +67,8 @@ class Enemy:
             self.vx *= .8
             if self.t <= 0:
                 self.state = "attack"
-                self.t = d["active"]
+                dash = self.kind == "herald" and self._herald_mode == "dash"
+                self.t = .30 if dash else d["active"]
                 self.bolt_fired = False
                 self.hit_set = set()
         elif self.state == "attack":
@@ -76,6 +77,7 @@ class Enemy:
             if self.t <= 0:
                 self.state = "recover"
                 self.t = d["rec"]
+                self.vx = 0
         elif self.state == "recover":
             self.t -= dt
             self.vx *= .85
@@ -83,53 +85,82 @@ class Enemy:
                 self.state = "idle"
                 self.cd = random.uniform(.3, .9)
         # face the player when not committed to an attack
-        if self.state in ("idle", "chase") and p.x != self.x:
+        if self.state == "idle" and p.x != self.x:
             self.facing = 1 if p.x > self.x else -1
         # physics
         self.vy = min(1400, self.vy + GRAVITY * dt)
         self.on_ground, _ = game.level.move_entity(self, dt)
 
+    def _windup(self, game, cue):
+        self.state = "telegraph"
+        self.t = self.def_["tele"]
+        self.vx = 0
+        game.audio.sfx("tell_" + cue)
+
     def think_chase(self, dt, p, game):
         d = self.def_
-        if abs(p.x - self.x) > d["engage"] + 120 or abs(p.y - self.y) > 140:
-            self.state = "idle"
-            self.cd = .3
+        dx = p.x - self.x
+        dist = abs(dx)
+        if dist > d["engage"] + 120 or abs(p.y - self.y) > 160:
+            self.state, self.cd, self.vx = "idle", .3, 0
             return
-        want = 0
-        if d.get("ranged"):
-            if abs(p.x - self.x) < 240:
-                want = -self.facing          # keep distance
+        if dx:
+            self.facing = 1 if dx > 0 else -1
+        aligned = self.y - 52 < p.y and p.y - p.hh < self.y - 8
+        if self.kind == "wick":
+            bolt_y = self.y - 34
+            clear = (p.y - p.hh < bolt_y < p.y and not any(
+                r.clipline((int(self.x), int(bolt_y)), (int(p.x), int(bolt_y)))
+                for r in game.level.solids))
+            if clear and dist <= d["atk_range"] and dist >= 100:
+                self._windup(game, "wick")
+                return
+            want = -self.facing if dist < 140 else self.facing if dist > 200 else 0
         else:
-            if abs(p.x - self.x) > d["atk_range"] * .8:
-                want = self.facing
+            reach = 195 if self.kind == "herald" else d["atk_range"]
+            if aligned and dist <= reach:
+                self._herald_mode = "dash" if self.kind == "herald" and dist > 105 else "burst"
+                cue = self._herald_mode if self.kind == "herald" else self.kind
+                self._windup(game, cue)
+                return
+            want = self.facing if dist > self.hw else 0
         self.vx = want * d["speed"]
-        if self.kind == "skitter" and self.on_ground and random.random() < dt * 1.4:
-            self.vy = -520                    # bounding hops
-        if abs(p.x - self.x) <= d["atk_range"] and (d.get("ranged") or True) \
-                and p.y - self.y < 60:
-            self.state = "telegraph"
-            self.t = d["tele"]
+        if want and self.on_ground:
+            ahead = self.x + want * (self.hw + 8)
+            has_floor = game.level.point_in_solid(ahead, self.y + 5) or any(
+                o.left <= ahead < o.right and abs(o.top - self.y) < 6
+                for o in game.level.oneways)
+            if not has_floor:
+                self.vx = 0
+            elif self.kind == "skitter" and dist > 90 and random.random() < dt * 1.4:
+                self.vy = -520
+
+    def attack_box(self):
+        d = self.def_
+        if self.kind == "herald":
+            if getattr(self, "_herald_mode", "burst") == "burst":
+                return pygame.Rect(int(self.x - 90), int(self.y - 85), 180, 85)
+            return self.rect().inflate(20, 0)
+        width = d["atk_range"] + 8
+        left = self.x - 8 if self.facing > 0 else self.x + 8 - width
+        return pygame.Rect(int(left), int(self.y - self.hh), width, self.hh)
 
     def think_attack(self, dt, p, game):
         d = self.def_
-        if d.get("ranged"):
+        if self.kind == "wick":
             if not self.bolt_fired:
                 self.bolt_fired = True
-                bs = d["bolt_speed"]
                 game.projectiles.append(dict(x=self.x + self.facing * 20, y=self.y - 34,
-                                             vx=self.facing * bs, vy=0, dmg=d["dmg"],
+                                             vx=self.facing * d["bolt_speed"], vy=0, dmg=d["dmg"],
                                              r=7, color=(150, 230, 160), life=2.2, src=self))
                 game.audio.sfx("bolt")
-        else:
-            if self.kind == "ashling":
-                self.vx = self.facing * 240   # lunge slash
-            elif self.kind == "skitter":
-                self.vx = self.facing * 330
-            box = pygame.Rect(int(min(self.x, p.x) - 8), int(self.y - self.hh),
-                              int(abs(p.x - self.x) + 16), self.hh)
-            if box.centerx not in self.hit_set:
-                self.hit_set.add(box.centerx)
-                combat.enemy_hit_player(game, self, d["dmg"], box)
+            return
+        speed = {"ashling": 210, "skitter": 310}.get(self.kind, 0)
+        if self.kind == "herald" and self._herald_mode == "dash":
+            speed = 520
+        self.vx = self.facing * speed
+        if p not in self.hit_set and combat.enemy_hit_player(game, self, d["dmg"], self.attack_box()):
+            self.hit_set.add(p)
 
     # ------------------------------------------------------------ drawing ---
     def draw(self, surf, cam, time):
@@ -138,26 +169,33 @@ class Enemy:
         y = int(self.y - oy)
         c = self.def_["color"]
         f = self.facing
-        if self.state == "dying":
-            a = max(0, self.death_t / .8)
-            s = pygame.Surface((self.hw * 2 + 10, self.hh + 10), pygame.SRCALPHA)
-            self._body(s, x - ox + ox - (x) + 5, 5, time, alpha=a)
-            surf.blit(s, (x - 5, y - self.hh - 5))
+        if x + 110 < 0 or x - 110 > surf.get_width() or y - self.hh > surf.get_height():
             return
         tele = self.state == "telegraph"
-        flash = tele and int(time * 16) % 2 == 0
-        if flash:
-            c = (255, 240, 200)
-        s = pygame.Surface((self.hw * 2 + 10, self.hh + 10), pygame.SRCALPHA)
-        self._body(s, 5, 5, time, alpha=1.0)
-        surf.blit(s, (x - 5, y - self.hh - 5))
+        if self.state == "dying":
+            fade = max(0, self.death_t / .8)
+        else:
+            fade = 1.0
+        lean = 0
         if tele:
-            pygame.draw.rect(surf, (255, 220, 80), (x - 3, y - self.hh - 18, 6, 10))
-            pygame.draw.rect(surf, (255, 220, 80), (x - 3, y - self.hh - 5, 6, 3))
+            lean = -f * (4 if self.kind in ("ashling", "skitter") else 2)
+            if self.kind == "wick":
+                pygame.draw.circle(surf, (163, 250, 196), (x + f * 19, y - 34), 6, 2)
+                pygame.draw.line(surf, (137, 200, 159), (x + f * 26, y - 34), (x + f * 105, y - 34), 2)
+            else:
+                zone = self.attack_box().move(-int(ox), -int(oy))
+                if self.kind == "herald" and self._herald_mode == "dash":
+                    end = x + f * 110
+                    pygame.draw.line(surf, (255, 138, 161), (x, y - 4), (end, y - 4), 3)
+                    pygame.draw.polygon(surf, (255, 138, 161), [(end, y - 4), (end-f*10, y-12), (end-f*10, y-1)])
+                elif self.kind == "herald":
+                    pygame.draw.ellipse(surf, (255, 138, 161), (zone.x, y-15, zone.w, 14), 2)
+                else:
+                    pygame.draw.line(surf, (255, 208, 126), (zone.left, y-3), (zone.right, y-3), 2)
+        self._body(surf, x + lean, y - self.hh, time, fade, tele)
 
-    def _body(self, s, x, y, time, alpha):
-        """Draw archetype body centered at (x, feet) on surface s."""
-        c = tuple(int(v * alpha) for v in self.def_["color"])
+    def _body(self, s, x, y, time, alpha, tele=False):
+        c = tuple(int((v + (255 - v) * (.34 if tele else 0)) * alpha) for v in self.def_["color"])
         k = self.kind
         if k == "ashling":
             pygame.draw.ellipse(s, c, (x - 14, y + self.hh - 52, 28, 46))
@@ -185,33 +223,6 @@ class Enemy:
             pygame.draw.polygon(s, (255, 220, 230), [(x - 8, y + self.hh - 74), (x - 2, y + self.hh - 62), (x - 12, y + self.hh - 60)])
             pygame.draw.polygon(s, (255, 220, 230), [(x + 8, y + self.hh - 74), (x + 2, y + self.hh - 62), (x + 12, y + self.hh - 60)])
             pygame.draw.rect(s, (255, 240, 250), (x + (3 if self.facing > 0 else -9), y + self.hh - 66, 7, 2))
-
-    # herald overrides: dash strike OR radial burst
-    def think_chase(self, dt, p, game):
-        d = self.def_
-        dist = abs(p.x - self.x)
-        if dist > d["engage"] + 120:
-            self.state = "idle"
-            self.cd = .3
-            return
-        self.vx = self.facing * d["speed"]
-        if dist < (d["atk_range"] if dist > 150 else 120):
-            self._herald_mode = "dash" if dist > 150 else "burst"
-            self.state = "telegraph"
-            self.t = d["tele"]
-
-    def think_attack(self, dt, p, game):
-        d = self.def_
-        if getattr(self, "_herald_mode", "dash") == "dash":
-            self.vx = self.facing * 520
-            box = self.rect().inflate(30, 0)
-        else:
-            self.vx = 0
-            box = pygame.Rect(int(self.x - 90), int(self.y - 90), 180, 90)
-        if box.centerx not in self.hit_set:
-            self.hit_set.add(box.centerx)
-            combat.enemy_hit_player(game, self, d["dmg"], box)
-
 
 class Boss(Enemy):
     def __init__(self, x, y):
@@ -249,6 +260,9 @@ class Boss(Enemy):
             self.state = "phase"
             self.t = 1.2
             self.invuln_t = 1.2
+            self.vx = self.vy = self.hitstun = 0.0
+            self.attack_name = None
+            self.hit_set.clear()
             game.audio.sfx("roar")
             game.fx.shake(10, .5)
             game.fx.burst(self.x, self.y - 60, (255, 140, 40), 30, 400, 6, .8)
@@ -272,6 +286,7 @@ class Boss(Enemy):
             if self.cd <= 0:
                 self._pick_attack(p, game)
         elif self.state == "chase":
+            self.facing = 1 if p.x > self.x else -1
             self.vx = self.facing * self.def_["speed"]
             if dist < 130:
                 self._pick_attack(p, game)
@@ -303,15 +318,13 @@ class Boss(Enemy):
             a = self.attack_name
             if a == "slam":
                 box = pygame.Rect(int(self.x - 120), int(self.y - 110), 240, 110)
-                if box.centerx not in self.hit_set:
-                    self.hit_set.add(box.centerx)
-                    combat.enemy_hit_player(game, self, 16, box)
+                if p not in self.hit_set and combat.enemy_hit_player(game, self, 16, box):
+                    self.hit_set.add(p)
             elif a == "sweep":
-                box = pygame.Rect(int(self.x + (self.facing * 20 - 40 if self.facing > 0 else -140)),
-                                  int(self.y - 100), 180, 100)
-                if box.centerx not in self.hit_set:
-                    self.hit_set.add(box.centerx)
-                    combat.enemy_hit_player(game, self, 14, box)
+                left = self.x - 20 if self.facing > 0 else self.x - 160
+                box = pygame.Rect(int(left), int(self.y - 100), 180, 100)
+                if p not in self.hit_set and combat.enemy_hit_player(game, self, 14, box):
+                    self.hit_set.add(p)
             elif a == "volley":
                 if not self.bolt_fired:
                     self.bolt_fired = True
@@ -324,9 +337,8 @@ class Boss(Enemy):
                 if self.charge_vx != 0:
                     self.vx = self.charge_vx
                 box = self.rect()
-                if box.centerx not in self.hit_set:
-                    self.hit_set.add(box.centerx)
-                    combat.enemy_hit_player(game, self, 20, box)
+                if p not in self.hit_set and combat.enemy_hit_player(game, self, 20, box):
+                    self.hit_set.add(p)
             elif a == "ring":
                 if not self.bolt_fired:
                     self.bolt_fired = True

@@ -61,6 +61,13 @@ class Input:
             return True
         return False
 
+    def clear(self):
+        self.held.clear()
+        self.just_pressed.clear()
+        self.just_released.clear()
+        self.buf.clear()
+        self.consumed.clear()
+
     def end_frame(self):
         self.just_pressed.clear()
         self.just_released.clear()
@@ -100,6 +107,8 @@ class Game:
 
     # ---------------------------------------------------------- lifecycle --
     def new_game(self):
+        self.inp.clear()
+        self._boss_done = False
         self.level = Level()
         self.player = Player(self)
         self.upgrades = {"vitality": 0, "edge": 0, "breath": 0, "guard": 0}
@@ -139,10 +148,8 @@ class Game:
         # relics already collected are equipped
         self.relics = {r["key"] for r in self.level.relics if r["taken"]}
         if d.get("boss_dead"):
-            self.boss_active = False
+            self.boss = None
             self._boss_done = True
-        else:
-            self._boss_done = False
         self.state = "play"
         self.audio.play_music(restart=True)
 
@@ -248,7 +255,7 @@ class Game:
                 e.update(dt, p, self)
                 if e.state == "dying" and e.death_t <= 0:
                     self.enemies.remove(e)
-            if self.boss is not None:
+            if self.boss is not None and self.boss_active:
                 self.boss.update(dt, p, self)
                 if self.boss.state == "dying" and self.boss.death_t <= 0 and self.state == "play":
                     self._boss_done = True
@@ -299,6 +306,8 @@ class Game:
         # menus: no world update
 
     def respawn(self):
+        self.inp.clear()
+        self.boss_active = False
         p = self.player
         cp = self.level.checkpoints[self.checkpoint_idx]
         p.x = float(cp["x"] + 40)
@@ -309,6 +318,9 @@ class Game:
         p.stamina = p.max_stamina
         p.invuln = 1.2
         p.atk = None
+        p.dash_t = p.dash_cd = p.coyote = p.jump_buf = p.hurt_t = 0.0
+        p.on_ground = False
+        p._trail_on = False
         self.level.respawn_heals()
         self.reset_enemies()
         if getattr(self, "_boss_done", False):
@@ -318,17 +330,19 @@ class Game:
     # ------------------------------------------------------------ events ---
     def handle_key(self, keyname, is_down):
         """keyname from KEYMAP or 'esc'. Returns nothing; mutates state."""
+        if not is_down:
+            self.inp.release(keyname)
+            return
         if self.state in ("menu",):
             self._menu_key(keyname, is_down)
         elif self.state == "play":
             if keyname == "esc" and is_down:
+                self.inp.clear()
                 self.state = "pause"
                 self.sub = None
                 self.audio.sfx("ui")
-            elif is_down:
-                self.inp.press(keyname, self.clock)
             else:
-                self.inp.release(keyname)
+                self.inp.press(keyname, self.clock)
         elif self.state == "pause":
             self._pause_key(keyname, is_down)
         elif self.state in ("gameover", "victory"):
@@ -431,6 +445,7 @@ class Game:
                 self._to_menu()
 
     def _to_menu(self):
+        self.inp.clear()
         self.state = "menu"
         self.sub = None
         getattr(self, "_pause_menu", None) and setattr(self, "_pause_menu", None)
@@ -454,9 +469,11 @@ class Game:
         if self.boss is not None:
             ents.append(self.boss)
         ents.sort(key=lambda e: e.y)
+        ox, oy = self.cam.offset()
         for pr in self.projectiles:
-            pygame.draw.circle(surf, pr["color"], (int(pr["x"] - self.cam.x), int(pr["y"] - self.cam.y)), pr["r"])
-            pygame.draw.circle(surf, (255, 250, 230), (int(pr["x"] - self.cam.x), int(pr["y"] - self.cam.y)), max(1, pr["r"] // 2))
+            center = (int(pr["x"] - ox), int(pr["y"] - oy))
+            pygame.draw.circle(surf, pr["color"], center, pr["r"])
+            pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
             e.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
         if self.player is not None:
@@ -589,7 +606,7 @@ def _settings_screen(game):
 
 def main():
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-    pygame.mixer.pre_init(22050, -16, 1, 512)
+    pygame.mixer.pre_init(22050, -16, 1, 512, allowedchanges=0)
     pygame.init()
     screen = pygame.display.set_mode((VIEW_W, VIEW_H))
     pygame.display.set_caption("EMBERFALL")
@@ -604,11 +621,14 @@ def main():
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 running = False
+            elif ev.type == pygame.WINDOWFOCUSLOST:
+                down_keys.clear()
+                game.inp.clear()
             elif ev.type == pygame.KEYDOWN:
                 if ev.key in down_keys:
                     continue                      # auto-repeat of a held key
                 down_keys.add(ev.key)
-                if game.state in ("menu", "pause") and ev.key in (pygame.K_UP, pygame.K_DOWN):
+                if game.state in ("menu", "pause", "settings") and ev.key in (pygame.K_UP, pygame.K_DOWN):
                     # menus navigate with Up/Down; during play K_UP is "jump"
                     k = "up" if ev.key == pygame.K_UP else "down"
                 else:
@@ -622,7 +642,7 @@ def main():
             elif ev.type == pygame.KEYUP:
                 down_keys.discard(ev.key)
                 k = KEYMAP.get(ev.key)
-                if k:
+                if k and not any(KEYMAP.get(key) == k for key in down_keys):
                     game.handle_key(k, False)
             elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                 s = _settings_screen(game)
@@ -653,7 +673,7 @@ def run_test():
 enemies, boss, damage, death/respawn and save/load. Prints PASS/FAIL."""
     os.environ["SDL_VIDEODRIVER"] = "dummy"
     os.environ["SDL_AUDIODRIVER"] = "dummy"
-    pygame.mixer.pre_init(22050, -16, 1, 512)
+    pygame.mixer.pre_init(22050, -16, 1, 512, allowedchanges=0)
     pygame.init()
     screen = pygame.display.set_mode((VIEW_W, VIEW_H))
     audio = Audio()

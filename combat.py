@@ -16,10 +16,10 @@ def resolve_player_hits(p, game):
     """Called every active frame of the player's current swing."""
     hb = player_hitbox(p)
     targets = list(game.enemies)
-    if game.boss is not None and game.boss.state != "dying":
+    if game.boss is not None and game.boss_active and game.boss.state != "dying":
         targets.append(game.boss)
     for e in targets:
-        if e.uid in p.atk["hitset"] or e.state == "dying":
+        if e.uid in p.atk["hitset"] or e.state == "dying" or getattr(e, "invuln_t", 0) > 0:
             continue
         if hb.colliderect(e.rect()):
             p.atk["hitset"].add(e.uid)
@@ -27,6 +27,8 @@ def resolve_player_hits(p, game):
 
 
 def _apply_hit(p, e, game):
+    if e.state == "dying" or getattr(e, "invuln_t", 0) > 0:
+        return
     d = p.atk["data"]
     wkey = p.atk["weapon"]
     armor = e.def_.get("armor", 0.0)
@@ -75,13 +77,13 @@ def _kill(e, game):
 
 
 def enemy_hit_player(game, e, dmg, box=None):
-    """Melee/projectile hit from an enemy. Respects i-frames and multipliers."""
+    """Return whether this hit was accepted (overlap and no invulnerability)."""
     p = game.player
     if game.state not in ("play",) or p.invuln > 0 or p.hp <= 0:
-        return
+        return False
     target = box if box is not None else e.rect()
     if not target.colliderect(p.hurtbox()):
-        return
+        return False
     mult = (1 - .12 * game.upgrades.get("guard", 0))
     if "ward" in game.relics:
         mult *= .85
@@ -101,3 +103,4 @@ def enemy_hit_player(game, e, dmg, box=None):
         game.state = "dying"
         game.die_t = 1.5
         game.audio.sfx("death")
+    return True

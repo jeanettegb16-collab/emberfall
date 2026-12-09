@@ -43,8 +43,7 @@ class Audio:
         try:
             import pygame
             if not pygame.mixer.get_init():
-                pygame.mixer.pre_init(SR, -16, 1, 512)
-                pygame.mixer.init(SR, -16, 1, 512)
+                pygame.mixer.init(SR, -16, 1, 512, allowedchanges=0)
             self.ok = True
             self._build()
         except Exception:
@@ -84,6 +83,15 @@ class Audio:
         S["victory"] = _sound(_gen(.9, lambda t, p: math.sin(2 * math.pi * [523, 659, 784, 1046][int(p * 4)] * t)
                                       * env(p, 1.2) * .3))
         S["bolt"] = _sound(_gen(.14, lambda t, p: math.sin(2 * math.pi * (700 - 500 * p) * t) * env(p, 3) * .25))
+        for name, freq, dur, grit in (
+                ("tell_ashling", 190, .14, .13), ("tell_skitter", 570, .09, .09),
+                ("tell_bulwark", 95, .24, .17), ("tell_wick", 680, .21, .02),
+                ("tell_dash", 155, .21, .12), ("tell_burst", 245, .26, .10),
+                ("swing_blade", 480, .12, .26), ("swing_hammer", 78, .20, .22),
+                ("swing_lance", 820, .12, .10)):
+            S[name] = _sound(_gen(dur, lambda t, p: env(p, 2.6) * min(1, t * 230) *
+                (.16 * math.sin(2 * math.pi * freq * t * (1 + .28 * p)) +
+                 grit * n1[int(t * SR) % SR])))
         self._music()
 
     def _music(self):

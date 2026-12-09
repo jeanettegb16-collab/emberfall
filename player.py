@@ -73,7 +73,7 @@ class Player:
         if self.stamina < d["cost"]:
             return False
         self.stamina -= d["cost"]
-        self.atk = dict(weapon=self.wkey, stage=stage, air=air, phase="startup", t=0.0,
+        self.atk = dict(weapon=self.wkey, kind=kind, stage=stage, air=air, phase="startup", t=0.0,
                         data=d, hitset=set())
         if not air and kind == "light":
             self.vx *= .3
@@ -85,10 +85,9 @@ class Player:
         W = WEAPONS[a["weapon"]]
         if not a["air"] and self.on_ground:
             nxt = a["stage"] + 1
-            if a["data"].get("finisher") is None or True:  # allow chain into finisher
-                if nxt < len(W["combo"]) and inp.take("light", .2, now) \
-                        and self.start_attack("light", nxt):
-                    return True
+            if a.get("kind") == "light" and nxt < len(W["combo"]) \
+                    and inp.take("light", .2, now) and self.start_attack("light", nxt):
+                return True
             if inp.take("heavy", .2, now) and self.start_attack("heavy"):
                 return True
         return False
@@ -135,7 +134,7 @@ class Player:
                 if atk["t"] >= d["startup"]:
                     atk["phase"] = "active"
                     atk["t"] = 0.0
-                    g.audio.sfx("slash")
+                    g.audio.sfx("swing_" + atk["weapon"])
             elif atk["phase"] == "active":
                 if d.get("lunge") and not atk["air"]:
                     self.vx = self.facing * d["lunge"]
@@ -185,20 +184,23 @@ class Player:
                     self.invuln = max(self.invuln, .2)
                     g.audio.sfx("dash")
                     g.fx.sparks(self.x - self.facing * 14, self.y - 20, (200, 220, 255), 6)
-            # attack inputs
-            if self.hurt_t <= 0:
+            if self.hurt_t <= 0 and self.dash_t <= 0:
+                requested = None
+                for i in range(len(WEAPON_ORDER)):
+                    if inp.take(f"w{i}", .25, now):
+                        requested = i
+                cycle = inp.take("switch", .25, now)
+                if requested is None and cycle:
+                    requested = (self.weapon_idx + 1) % len(WEAPON_ORDER)
+                if requested is not None and requested != self.weapon_idx:
+                    self.weapon_idx = requested
+                    g.audio.sfx("switch")
+                    w = WEAPONS[self.wkey]
+                    g.fx.damage_number(self.x, self.y - self.hh - 20, w["name"], w["color"])
                 if inp.take("light", .18, now):
                     self.start_attack("light")
                 elif inp.take("heavy", .18, now):
                     self.start_attack("heavy")
-            if inp.take("switch", .25, now) or any(f"w{i}" in inp.just_pressed for i in range(3)):
-                self.weapon_idx = (self.weapon_idx + 1) % len(WEAPON_ORDER)
-                g.audio.sfx("switch")
-                g.fx.damage_number(self.x, self.y - self.hh - 20,
-                                   WEAPONS[self.wkey]["name"], WEAPONS[self.wkey]["color"])
-            for i in range(3):
-                if f"w{i}" in inp.just_pressed:
-                    self.weapon_idx = i
         # stamina regen (not while dashing)
         if self.dash_t <= 0 and self.atk is None:
             self.stamina = min(self.max_stamina, self.stamina + self.stamina_regen() * dt)
