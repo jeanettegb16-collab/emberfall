@@ -207,7 +207,7 @@ class Game:
             # checkpoint prompt + rest
             for i, c in enumerate(self.level.checkpoints):
                 if abs(p.x - c["x"]) < 56 and abs(p.y - c["y"]) < 40:
-                    self.prompts.append("E - Rest at brazier (heal + save)")
+                    self.prompts.append("E  Rest: heal, refill stamina, and save your checkpoint")
                     if self.inp.take("interact", .3, now) and p.on_ground and p.atk is None:
                         p.hp = p.max_hp
                         p.stamina = p.max_stamina
@@ -305,6 +305,8 @@ class Game:
             self.cam.update(p.x - VIEW_W / 2 + look, dt)
             self.fx.update(dt, self.cam.x)
         elif self.state == "dying":
+            if self.player.death_visual_y is None:
+                self.player.death_visual_y = self.player.y
             self.die_t -= dt
             self.player.vy = min(1400, self.player.vy + 2300 * dt)
             self.player.y += self.player.vy * dt
@@ -345,6 +347,9 @@ class Game:
         p.dash_t = p.dash_cd = p.coyote = p.jump_buf = p.hurt_t = 0.0
         p.on_ground = False
         p._trail_on = False
+        p.land_pose_t = p.hit_pose_t = 0.0
+        p.death_visual_y = None
+        self.fx.impacts.clear()
         self.level.respawn_heals()
         self.reset_enemies()
         if getattr(self, "_boss_done", False):
@@ -476,7 +481,7 @@ class Game:
         self.menu_sel = 0
 
     # ------------------------------------------------------------ render ---
-    def render(self, surf):
+    def render(self, surf, *, legacy=False):
         if self.state == "menu":
             self._draw_title(surf)
             return
@@ -489,7 +494,7 @@ class Game:
             return
         output = surf
         t = pygame.time.get_ticks() / 1000.0
-        pixel = os.environ.get("EMBERFALL_RENDERER", "pixel").lower() != "legacy"
+        pixel = not legacy and os.environ.get("EMBERFALL_RENDERER", "pixel").lower() != "legacy"
         if pixel:
             from pixel_world import PixelWorld, SIZE
             if getattr(self, "_pixel_world", None) is None:
@@ -520,14 +525,11 @@ class Game:
                 pygame.draw.circle(surf, pr["color"], center, pr["r"])
                 pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
-            if pixel and e.kind in ("wick", "bulwark"):
-                e.draw(surf, self.cam, t, pixel=True)
-            else:
-                e.draw(surf, self.cam, t)
+            e.draw(surf, self.cam, t, pixel=pixel)
         self.player.draw(surf, self.cam, t, pixel=pixel)
-        self.fx.draw(surf)
+        self.fx.draw(surf, pixel=pixel)
         if pixel:
-            native = self._pixel_world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles)
+            native = self._pixel_world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles, self.fx.impacts)
             pygame.transform.scale(surf, SIZE, self._pixel_actors)
             native.blit(self._pixel_actors, (0, 0))
             pygame.transform.scale(native, (VIEW_W, VIEW_H), output)

@@ -60,6 +60,9 @@ class Audio:
         S["slash"] = _sound(_gen(.12, lambda t, p: n1[int(t * SR) % SR] * env(p, 6) * .5))
         S["hit"] = _sound(_gen(.16, lambda t, p: math.sin(2 * math.pi * 90 * t) * env(p, 4) * .8
                                + n2[int(t * SR) % SR] * env(p, 7) * .35))
+        S["guard_hit"] = _sound(_gen(.11, lambda t, p: env(p, 6) * (
+            .30 * math.sin(math.tau * 740 * t) + .18 * math.sin(math.tau * 1133 * t)
+            + .22 * n2[int(t * SR) % SR] * env(p, 4))))
         S["heavy_hit"] = _sound(_gen(.3, lambda t, p: math.sin(2 * math.pi * 55 * t) * env(p, 3) * .9
                                      + n1[int(t * SR) % SR] * env(p, 5) * .4))
         S["jump"] = _sound(_gen(.18, lambda t, p: math.sin(2 * math.pi * (240 + 320 * p) * t) * env(p, 2.5) * .3))

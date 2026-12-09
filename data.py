@@ -87,14 +87,16 @@ RELICS = {
 AREAS = [(0, "Ashen Gate"), (1390, "Foundry Ruins"),
          (2990, "Ember Spire"), (4480, "Furnace")]
 SIGNPOSTS = [
-    (410, 640, "J  Light combo    K  Heavy    Shift  Dodge"),
+    (120, 640, "A / D  Move   |   Space  Jump   |   Esc  Controls"),
+    (410, 640, "J  Chain light attacks   |   K  Heavy   |   Shift  Dodge"),
+    (665, 640, "Attacks and dodges cost stamina. Let it recover between swings."),
     (930, 640, "Hold Jump for height; jump again in air"),
     (1190, 691, "Missed the span? Jump up to the right."),
-    (1430, 640, "Catwalk: Soot Wing   /   Lower works: armored cache"),
-    (1790, 640, "2  Gearhammer breaks armor"),
-    (2930, 640, "Spend sparks in the Forge from the pause menu"),
+    (1430, 640, "Upper catwalk: Soot Wing   |   Lower works: armored cache"),
+    (1790, 640, "2  Gearhammer breaks armor   |   1  Cinder Blade   |   3  Twin Sparks"),
+    (2930, 640, "Esc > The Forge: spend sparks on permanent upgrades"),
     (3195, 640, "Use the cover, or climb to cross above the lane"),
-    (4620, 640, "Furnace ahead"),
+    (4620, 640, "Furnace ahead: rest now, then punish the Warden when its core opens"),
 ]
 # Height changes and cover matter more than total route length.
 SOLIDS = [

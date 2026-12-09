@@ -18,6 +18,7 @@ class FX:
         self.cam = cam
         self.parts = []
         self.texts = []     # [x, y, str, color, life, big]
+        self.impacts = []
         self.trails = []    # list of [ [(x,y)...], color ]
 
     # ------------------------------------------------------------- spawn ---
@@ -45,6 +46,10 @@ class FX:
         if len(self.trails) > 6:
             del self.trails[0]
 
+    def impact(self, x, y, color, heavy):
+        self.impacts.append((x, y, color, .12 if heavy else .085, heavy))
+        self.impacts = self.impacts[-8:]
+
     def shake(self, mag=5, dur=.2):
         self.cam.shake(mag, dur)
 
@@ -64,6 +69,7 @@ class FX:
         for tr in self.trails:
             if len(tr[0]) > 10:
                 del tr[0][0]
+        self.impacts = [(x,y,c,life-dt,heavy) for x,y,c,life,heavy in self.impacts if life>dt]
         # ambient embers rising from below the view
         if ambient and random.random() < .5:
             x = view_x + random.uniform(-60, 1340)
@@ -71,7 +77,7 @@ class FX:
                                        random.uniform(2, 4), random.choice([2, 3]), (255, 130, 40), -8))
 
     # --------------------------------------------------------------- draw --
-    def draw(self, surf):
+    def draw(self, surf, pixel=False):
         ox, oy = self.cam.offset()
         for p in self.parts:
             if not ox-8 < p.x < ox+surf.get_width()+8 or not oy-8 < p.y < oy+surf.get_height()+8:
@@ -80,7 +86,18 @@ class FX:
             s = max(1, int(p.size * f))
             c = tuple(int(v * (0.4 + 0.6 * f)) for v in p.color)
             pygame.draw.rect(surf, c, (int(p.x - ox), int(p.y - oy), s, s))
-        for tr in self.trails:
+        if pixel:
+            for x,y,c,life,heavy in self.impacts:
+                xx,yy=int(x-ox),int(y-oy)
+                if not (-32<xx<surf.get_width()+32 and -32<yy<surf.get_height()+32):
+                    continue
+                f=life/(.12 if heavy else .085)
+                r=int((1-f)*18)+(10 if heavy else 4)
+                for dx,dy in ((1,0),(0,1),(.7,.7),(-.7,.7)):
+                    pygame.draw.line(surf,c,(xx-dx*r,yy-dy*r),(xx+dx*r,yy+dy*r),2)
+                if f>.48:
+                    pygame.draw.circle(surf,(255,236,177),(xx,yy),4 if heavy else 2)
+        for tr in (() if pixel else self.trails):
             pts = tr[0]
             if len(pts) >= 2:
                 sp = [(int(x - ox), int(y - oy)) for x, y in pts[-10:]]

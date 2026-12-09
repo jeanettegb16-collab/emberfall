@@ -192,11 +192,14 @@ class Enemy:
                     pygame.draw.ellipse(surf, (255, 138, 161), (zone.x, y-15, zone.w, 14), 2)
                 else:
                     pygame.draw.line(surf, (255, 208, 126), (zone.left, y-3), (zone.right, y-3), 2)
-        if pixel and self.state != "dying" and self.kind in ("wick", "bulwark"):
-            from study_sprites import sprite
+        if pixel:
+            from game_sprites import enemy, place
 
-            image = sprite(self.kind, 2 if tele else 0, f, 2)
-            surf.blit(image, (x+lean-image.get_width()//2, y-image.get_height()+2))
+            mood = {"telegraph":"tell","attack":"attack","hitstun":"hurt","dying":"collapse"}.get(self.state)
+            if mood is None:
+                mood = "walk" if abs(self.vx)>25 else "idle"
+            beat = int(time*9)%2 if mood in ("walk","attack") else 0
+            place(surf,enemy(self.kind,mood,beat,f),x+lean,y)
         else:
             self._body(surf, x + lean, y - self.hh, time, fade, tele)
 
@@ -371,7 +374,7 @@ class Boss(Enemy):
                     game.audio.sfx("heavy_hit")
                     game.fx.shake(5, .22)
 
-    def draw(self, surf, cam, time):
+    def draw(self, surf, cam, time, pixel=False):
         ox, oy = cam.offset()
         x = int(self.x - ox)
         y = int(self.y - oy)
@@ -384,26 +387,34 @@ class Boss(Enemy):
             core = (255, 245, 174)
         elif self.state in ("intro", "phase"):
             core = (176, 168, 204)
-        # legs
-        pygame.draw.rect(surf, (70, 52, 58), (x - 34, y - 34, 24, 34))
-        pygame.draw.rect(surf, (70, 52, 58), (x + 10, y - 34, 24, 34))
-        # torso furnace
-        pygame.draw.rect(surf, (96, 66, 60), (x - 44, y - 112, 88, 84), border_radius=10)
-        pygame.draw.rect(surf, (60, 42, 44), (x - 44, y - 70, 88, 10))
-        # glowing core
-        r = 20 + int(3 * math.sin(time * 6))
-        pygame.draw.circle(surf, core, (x, y - 88), r)
-        pygame.draw.circle(surf, (255, 240, 200), (x, y - 88), r // 2)
-        # arms
-        arm_y = y - 70
-        if tele:
-            arm_y = y + {"slam": -135, "sweep": -91, "charge": -56,
-                         "volley": -109, "ring": -112}[self.attack_name]
-        pygame.draw.rect(surf, (84, 58, 54), (x + f * 44 - 8, arm_y, 16, 46))
-        pygame.draw.circle(surf, (120, 84, 70), (x + f * 44, arm_y + 52), 13)
-        # head
-        pygame.draw.rect(surf, (96, 66, 60), (x - 16, y - 128, 32, 20), border_radius=6)
-        pygame.draw.rect(surf, core, (x + (4 if f > 0 else -12), y - 122, 9, 4))
+        if pixel:
+            from game_sprites import place, warden
+
+            if not (-150 < x < surf.get_width()+150):
+                return
+            mood = self.attack_name if tele or self.state == "attack" else self.state
+            place(surf, warden(mood, f, core), x, y)
+        else:
+            # legs
+            pygame.draw.rect(surf, (70, 52, 58), (x - 34, y - 34, 24, 34))
+            pygame.draw.rect(surf, (70, 52, 58), (x + 10, y - 34, 24, 34))
+            # torso furnace
+            pygame.draw.rect(surf, (96, 66, 60), (x - 44, y - 112, 88, 84), border_radius=10)
+            pygame.draw.rect(surf, (60, 42, 44), (x - 44, y - 70, 88, 10))
+            # glowing core
+            r = 20 + int(3 * math.sin(time * 6))
+            pygame.draw.circle(surf, core, (x, y - 88), r)
+            pygame.draw.circle(surf, (255, 240, 200), (x, y - 88), r // 2)
+            # arms
+            arm_y = y - 70
+            if tele:
+                arm_y = y + {"slam": -135, "sweep": -91, "charge": -56,
+                             "volley": -109, "ring": -112}[self.attack_name]
+            pygame.draw.rect(surf, (84, 58, 54), (x + f * 44 - 8, arm_y, 16, 46))
+            pygame.draw.circle(surf, (120, 84, 70), (x + f * 44, arm_y + 52), 13)
+            # head
+            pygame.draw.rect(surf, (96, 66, 60), (x - 16, y - 128, 32, 20), border_radius=6)
+            pygame.draw.rect(surf, core, (x + (4 if f > 0 else -12), y - 122, 9, 4))
         if tele or self.state == "attack":
             self._draw_tell(surf, ox, oy, x, y, core)
         elif self.state == "recover":

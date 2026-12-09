@@ -58,10 +58,16 @@ def _apply_hit(p, e, game):
             e.t = 0
     hx, hy = p.x + facing * 30, e.y - e.hh * .6
     game.fx.sparks(hx, hy, e.def_["color"])
+    if p.atk.get("phase") == "active":
+        from game_sprites import knight_pose
+
+        p.hit_pose = knight_pose(p, game.time)
+        p.hit_pose_t = .025 if window < 1 else .055 if (wkey == "hammer" or executed) else .038
+    game.fx.impact(hx, hy, (204, 167, 118) if window < 1 else (255, 213, 143), wkey == "hammer" or executed)
     hit_color = (255, 235, 160) if window > 1 or executed else (154, 151, 163) if window < 1 else (255, 255, 255)
     game.fx.damage_number(e.x, e.y - e.hh - 8, dmg, hit_color, executed)
     game.fx.shake(3 + d["dmg"] * .25, .15)
-    game.audio.sfx("heavy_hit" if dmg >= 15 else "hit")
+    game.audio.sfx("guard_hit" if window < 1 or (armor and wkey != "hammer") else "heavy_hit" if dmg >= 15 else "hit")
     p.combo += 1
     p.combo_t = 2.0
     if e.hp <= 0:
@@ -106,6 +112,7 @@ def enemy_hit_player(game, e, dmg, box=None):
     game.fx.damage_number(p.x, p.y - p.hh - 10, dmg, (255, 90, 70), True)
     game.fx.sparks(p.x, p.y - 30, (255, 80, 60), 10)
     game.fx.shake(6, .2)
+    game.fx.impact(p.x, p.y - 30, (247, 99, 75), False)
     game.audio.sfx("hurt")
     if p.hp <= 0:
         p.hp = 0

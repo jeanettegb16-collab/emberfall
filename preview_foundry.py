@@ -36,7 +36,7 @@ def fixture():
 def render_at(g, scene, screen, t):
     # Set world time only in this review fixture; the regular game stays unmodified.
     g.level.draw = lambda dest, cam, _timing: scene.draw(dest, cam, t)
-    g.render(screen)
+    g.render(screen, legacy=True)
 
 
 def animation(output):

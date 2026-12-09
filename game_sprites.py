@@ -1,0 +1,239 @@
+"""Authored pixel poses for the production renderer. Feet are at (48, 76).
+
+Pose selection observes existing simulation state; no animation drives motion,
+attack windows, or collision. Surfaces are built once per pose/facing.
+"""
+from functools import lru_cache
+import math
+
+import pygame as pg
+
+from study_sprites import INK, DARK, STEEL, EDGE, RUST, FIRE, sprite
+
+ANCHOR = (48, 76)
+SIZE = (96, 78)
+
+# Pelvis, head, front shoulder, weapon hand, front heel, rear heel, cape tip,
+# and a weapon direction (eighth turns). Values are relative to the foot anchor.
+KNIGHT = {
+    'idle': ((0,-12),(1,-28),(3,-21),(8,-14),(5,0),(-5,0),(-10,-4),7),
+    'breath': ((0,-12),(1,-27),(3,-20),(8,-14),(5,0),(-5,0),(-12,-5),7),
+    'stride': ((1,-12),(4,-27),(5,-21),(9,-16),(11,0),(-10,-1),(-19,-9),7),
+    'plant': ((1,-10),(4,-25),(5,-19),(6,-15),(8,0),(-8,0),(-17,-5),7),
+    'pass': ((2,-13),(4,-29),(5,-22),(11,-16),(1,0),(-7,-5),(-19,-11),7),
+    'lift': ((2,-14),(5,-30),(5,-23),(10,-17),(-4,0),(9,-5),(-20,-13),7),
+    'jump': ((2,-13),(4,-29),(6,-22),(11,-22),(12,-7),(-4,-2),(-17,-4),6),
+    'fall': ((0,-12),(2,-29),(5,-21),(12,-16),(9,0),(-9,-3),(-18,-20),0),
+    'land': ((0,-8),(6,-19),(8,-14),(15,-9),(11,0),(-8,0),(-16,-4),1),
+    'dodge': ((-3,-8),(12,-17),(7,-13),(18,-11),(14,-3),(-13,0),(-24,-12),0),
+    'hurt': ((0,-11),(-5,-24),(-4,-17),(-8,-11),(8,0),(-9,0),(-19,-16),3),
+    'collapse': ((-1,-6),(-9,-15),(-6,-11),(-13,-8),(8,0),(-8,0),(-18,-5),3),
+    'dead': ((1,-2),(-12,-4),(-7,-4),(-17,-1),(8,0),(0,0),(-11,-1),4),
+    'blade_draw': ((-2,-10),(-1,-26),(-2,-20),(-12,-22),(6,0),(-8,0),(-15,-7),5),
+    'blade_cut': ((3,-10),(8,-23),(9,-18),(19,-18),(12,0),(-8,0),(-20,-13),0),
+    'blade_rise': ((0,-11),(7,-26),(8,-19),(16,-23),(11,0),(-7,-2),(-19,-8),7),
+    'blade_finish': ((3,-8),(10,-20),(11,-15),(18,-11),(13,0),(-9,-1),(-21,-16),1),
+    'blade_follow': ((2,-9),(7,-22),(8,-16),(13,-8),(11,0),(-8,0),(-17,-4),1),
+    'hammer_draw': ((-2,-10),(0,-26),(2,-21),(-5,-27),(8,0),(-10,0),(-14,-7),5),
+    'hammer_high': ((0,-12),(3,-27),(4,-21),(10,-32),(8,0),(-10,0),(-15,-7),6),
+    'hammer_hit': ((3,-8),(10,-20),(11,-16),(21,-9),(14,0),(-9,0),(-21,-15),1),
+    'hammer_follow': ((1,-8),(8,-19),(9,-14),(12,-10),(12,0),(-8,0),(-13,-4),1),
+    'lance_draw': ((-3,-10),(0,-24),(1,-18),(-8,-15),(8,0),(-11,0),(-16,-6),0),
+    'lance_hit': ((4,-8),(12,-18),(11,-14),(20,-15),(16,0),(-12,-1),(-24,-12),0),
+    'lance_follow': ((2,-10),(5,-23),(7,-18),(11,-14),(11,0),(-8,0),(-17,-5),0),
+}
+
+
+def knight_pose(p, time):
+    if p.hp <= 0:
+        return 'collapse' if p.g.die_t > 1.24 else 'dead'
+    if p.hurt_t > .09:
+        return 'hurt'
+    if p.dash_t > 0:
+        return 'dodge'
+    if p.atk:
+        a = p.atk
+        w = a['weapon']
+        phase = a['phase']
+        progress = a['t'] / max(.001, a['data'][phase])
+        if phase == 'startup':
+            return 'hammer_high' if w == 'hammer' and progress >= .52 else w+'_draw'
+        if phase == 'recovery':
+            return w+'_follow' if progress < .78 else 'plant'
+        if w == 'blade':
+            return 'blade_finish' if a.get('kind') == 'heavy' or a['stage'] == 2 else 'blade_rise' if a['stage'] == 1 else 'blade_cut'
+        return w+'_hit'
+    if not p.on_ground:
+        return 'jump' if p.vy < -45 else 'fall'
+    if p.land_pose_t > 0:
+        return 'land'
+    if abs(p.vx) > 42:
+        return ('stride','plant','pass','lift')[int(p.walk_phase*1.25)%4]
+    return 'breath' if int(time*2.2)%5 == 3 else 'idle'
+
+
+def canvas():
+    image = pg.Surface(SIZE, pg.SRCALPHA)
+
+    def poly(points, color, border=INK):
+        ps = [(x+ANCHOR[0],y+ANCHOR[1]) for x,y in points]
+        pg.draw.polygon(image,color,ps)
+        if border is not None:
+            pg.draw.polygon(image,border,ps,1)
+
+    def line(points,color,width=1):
+        pg.draw.lines(image,color,False,[(x+ANCHOR[0],y+ANCHOR[1]) for x,y in points],width)
+
+    return image,poly,line
+
+
+def finish(image, facing):
+    if facing < 0:
+        image=pg.transform.flip(image,True,False)
+        # Flip about the integer foot anchor rather than the half-pixel center.
+        shifted=pg.Surface(SIZE,pg.SRCALPHA)
+        shifted.blit(image,(1,0))
+        image=shifted
+    return pg.transform.scale_by(image,2)
+
+
+@lru_cache(maxsize=160)
+def knight(pose, weapon, facing):
+    image,poly,line=canvas()
+    (px,py),(hx,hy),(sx,sy),(wx,wy),(fx,fy),(rx,ry),(cx,cy),angle=KNIGHT[pose]
+    # Cape and greaves create broad silhouette changes, independent of the weapon.
+    poly([(sx-6,sy-3),(sx-3,sy+7),(px-6,py+5),(cx+4,cy-2),(cx,cy),
+          (cx-2,cy-4),(cx+1,cy-12),(sx-7,sy+2)],RUST)
+    line([(sx-6,sy),(cx+3,cy-8),(cx+2,cy-3)],(158,77,54))
+    for (x,y),tone in (((rx,ry),DARK),((fx,fy),STEEL)):
+        kx=(px+x)//2+(3 if x>=px else -2)
+        ky=(py+y)//2
+        poly([(px-4,py-1),(px+4,py-2),(kx+3,ky),(x+2,y-4),(x+5,y-2),
+              (x+5,y),(x-3,y),(x-4,y-4),(kx-3,ky+1)],tone)
+        if tone==STEEL:
+            line([(kx+1,ky),(x,y-4),(x+3,y-2)],EDGE)
+    poly([(sx-8,sy-1),(sx-2,sy-5),(sx+4,sy-3),(sx+6,sy+2),(px+4,py+2),
+          (px-4,py+2),(sx-6,sy+5)],DARK)
+    poly([(sx-5,sy-2),(sx+1,sy-3),(sx+4,sy+1),(sx,sy+6),(px-3,py-1)],STEEL)
+    line([(sx-3,sy),(sx,sy+2),(sx+2,sy+1)],EDGE)
+    line([(px-3,py),(px+3,py-1)],(142,80,57))
+    poly([(hx-6,hy),(hx-3,hy-5),(hx+3,hy-5),(hx+5,hy-2),(hx+8,hy),
+          (hx+6,hy+3),(hx+2,hy+5),(hx-4,hy+4)],STEEL)
+    line([(hx-5,hy-1),(hx-2,hy-4),(hx+2,hy-4)],EDGE)
+    line([(hx+1,hy),(hx+6,hy)],INK)
+    line([(hx+4,hy),(hx+5,hy)],FIRE)
+    poly([(sx-2,sy-4),(sx+3,sy-4),(sx+6,sy+1),(wx+2,wy-2),
+          (wx+3,wy+2),(wx,wy+3),(sx,sy+4),(sx-4,sy+1)],STEEL)
+    a=angle*math.tau/8
+    dx,dy=math.cos(a),math.sin(a)
+
+    def point(lateral,side=0):
+        return round(wx+dx*lateral-dy*side),round(wy+dy*lateral+dx*side)
+
+    if weapon=='hammer':
+        line([point(-7),point(16)],(154,117,77),2)
+        poly([point(10,-5),point(17,-6),point(20,-3),point(20,4),point(12,5),point(9,2)],STEEL)
+        line([point(10,-5),point(17,-6),point(19,-3)],EDGE)
+    elif weapon=='lance':
+        for shift in (4,0):
+            line([point(-7,shift),point(17,shift)],(110,119,111))
+            poly([point(13,shift-2),point(23,shift),point(15,shift+2)],(143,210,195),None)
+    else:
+        poly([point(-5,-1),point(1,-1),point(8,-3),point(21),point(9,3),point(1,1),point(-5,1)],STEEL)
+        line([point(5,-1),point(21)],(221,201,156))
+        line([point(2,-3),point(2,3)],(184,117,71))
+    return finish(image,facing)
+
+
+@lru_cache(maxsize=96)
+def enemy(kind, mood, beat, facing):
+    image,poly,line=canvas()
+    if kind in ('wick','bulwark') and mood not in ('hurt','collapse'):
+        base=sprite(kind,2 if mood=='tell' else 0)
+        # Integer shifts on the shared anchor; only the cape edge and stance move.
+        image.blit(base,(24+(1 if mood=='tell' else 0),34-(beat if mood=='walk' else 0)))
+        if kind=='wick' and beat:
+            poly([(-9,-6),(-17,-1),(-10,-2),(-7,-5)],(74,66,56))
+        if kind=='bulwark' and mood=='tell':
+            poly([(8,-23),(19,-22),(23,-17),(19,-8),(12,-5),(8,-9)],(119,94,65))
+            line([(10,-22),(18,-21),(22,-17),(19,-9)],EDGE)
+        return finish(image,facing)
+    if kind=='skitter':
+        rise=-3 if mood=='attack' else 1 if mood=='tell' else -beat
+        poly([(-12,-7+rise),(-8,-14+rise),(4,-13+rise),(13,-9+rise),(11,-5),(2,-3),(-8,-4)],(111,77,54))
+        line([(-9,-10+rise),(-5,-13+rise),(2,-12+rise)],(186,132,83))
+        for x in (-9,-3,5):
+            line([(x,-7),(x+beat*2-2,-4),(x+4-beat*2,0)],(149,101,62),2)
+        line([(8,-9+rise),(10,-8+rise)],FIRE)
+    else:
+        terminal=mood=='collapse'
+        cx=-7 if mood=='hurt' else 5 if mood=='attack' else -4 if mood=='tell' else 0
+        h=-9 if terminal else -30 if kind in ('herald','bulwark') else -24
+        cloak=(103,62,85) if kind=='herald' else (104,83,65) if kind=='bulwark' else (113,69,51)
+        poly([(cx-6,h+3),(cx+6,h+3),(cx+8,h+12),(9,-2),(4,-3),(0,0),(-7,-1),(-10-beat,-5)],cloak)
+        poly([(cx-5,h),(cx-2,h-4),(cx+4,h-3),(cx+7,h+1),(cx+3,h+6),(cx-4,h+3)],shade_cloak(cloak))
+        line([(cx+2,h+1),(cx+5,h+1)],(245,184,112))
+        if kind=='herald':
+            poly([(cx-5,h+2),(cx-9,h-8),(cx-3,h-2),(cx+3,h-3),(cx+7,h-8),(cx+6,h+3)],(174,133,143))
+        if not terminal:
+            line([(cx+3,h+9),(cx+10,h+12-(5 if mood=='tell' else 0)),(cx+14,h+11)],shade_cloak(cloak),2)
+    return finish(image,facing)
+
+
+def shade_cloak(c):
+    return tuple(min(255,k+42) for k in c)
+
+
+@lru_cache(maxsize=48)
+def warden(mood, facing, core):
+    image,poly,line=canvas()
+    c=4 if mood=='charge' else 0
+    h=8 if mood=='recover' else 28 if mood=='dying' else 0
+    poly([(-18,0),(-19,-5),(-17,-22),(-8,-25),(-4,-12),(-9,0)],(70,54,58))
+    poly([(7,0),(4,-7),(8,-22),(16,-25),(21,-6),(22,0)],(83,62,61))
+    poly([(-25+c,-39+h),(-19+c,-52+h),(16+c,-53+h),(25+c,-44+h),(21+c,-29+h),
+          (11,-19),(-13,-19),(-22,-28)],(99,72,69))
+    for y in (-48,-39,-30):
+        line([(-21+c,y+h),(0+c,y+h+4),(20+c,y+h)],(144,100,85),2)
+    poly([(-11+c,-46+h),(1+c,-51+h),(12+c,-44+h),(10+c,-36+h),
+          (1+c,-31+h),(-9+c,-36+h)],(45,34,38))
+    poly([(-6+c,-43+h),(1+c,-47+h),(8+c,-42+h),(7+c,-37+h),(1+c,-34+h),(-5+c,-38+h)],core,None)
+    line([(1+c,-45+h),(1+c,-37+h)],(255,231,186),2)
+    poly([(-10+c,-59+h),(-4+c,-66+h),(6+c,-65+h),(13+c,-59+h),(9+c,-52+h),(-7+c,-52+h)],(116,86,77))
+    line([(3+c,-59+h),(10+c,-59+h)],core,2)
+    ax,ay={'slam':(24,-67),'sweep':(38,-41),'charge':(28,-28),'ring':(30,-58),
+           'volley':(29,-49),'recover':(22,-14),'dying':(27,-9)}.get(mood,(24,-24))
+    poly([(17+c,-49+h),(25+c,-48+h),(ax+5,ay-3),(ax+5,ay+5),(ax-3,ay+7),(ax-7,ay+1),(16+c,-37+h)],(94,66,64))
+    line([(22+c,-47+h),(ax+2,ay-3),(ax+4,ay+2)],(152,100,83),2)
+    return finish(image,facing)
+
+
+def place(surface, image, x, y):
+    surface.blit(image,(x-ANCHOR[0]*2,y-ANCHOR[1]*2))
+
+
+def strike_trail(surface, x, y, facing, attack):
+    """Silhouette-led trails rendered only during the existing active window."""
+    if attack['phase'] != 'active':
+        return
+    d=attack['data']
+    progress=min(1,attack['t']/d['active'])
+    w=attack['weapon']
+    if w=='lance':
+        r=round(d['box'][0]*(.53+.36*progress))
+        for k in (-7,4):
+            pg.draw.polygon(surface,(99,167,163),((x+facing*14,y-30+k),(x+facing*r,y-32+k),(x+facing*23,y-25+k)))
+            pg.draw.line(surface,(180,224,204),(x+facing*28,y-30+k),(x+facing*r,y-32+k),2)
+        return
+    turn=(-.95,1.05) if w=='hammer' else ((.52,-.76) if attack['stage']==1 else (-1.13,.64))
+    a,b=turn
+    tip=a+(b-a)*progress
+    reach=min(80,24+d['box'][0]//2)
+    pts=[]
+    for i in range(6):
+        angle=tip-(b-a)*.36*i/5
+        pts.append((x+facing*round(math.cos(angle)*reach),y-31+round(math.sin(angle)*reach*.72)))
+    for i in range(5):
+        c=(201,167,112) if w=='hammer' else (228,135,70)
+        pg.draw.line(surface,c,pts[i],pts[i+1],5-i//2)
+    pg.draw.line(surface,(251,214,155),pts[0],pts[1],2)

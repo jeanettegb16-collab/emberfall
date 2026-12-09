@@ -251,7 +251,7 @@ class PixelWorld:
         self.field.blit(radial(r,color),(x-r-ox,y-r-oy),special_flags=ADD)
         if bounds: self.field.set_clip(None)
 
-    def draw(self, level, cam, t, actors=(), projectiles=()):
+    def draw(self, level, cam, t, actors=(), projectiles=(), impacts=()):
         s=self.native
         ox,oy=(round(n/2) for n in cam.offset())
         s.fill(REGIONS[0].sky)
@@ -271,6 +271,8 @@ class PixelWorld:
                 self.source(cp['x']//2,cp['y']//2-30,56,(79,38,13),None,ox,oy)
         for p in projectiles:
             self.source(int(p['x']//2),int(p['y']//2),56,(79,38,13),None,ox,oy)
+        for x,y,_,life,heavy in impacts:
+            self.source(int(x//2),int(y//2),56,(79,38,13) if heavy or life>.055 else (66,32,11),None,ox,oy)
         s.blit(self.field,(0,0),special_flags=MUL)
         for x,y,r,color,bounds,kind in self.sources:
             xx,yy=x-ox,y-oy

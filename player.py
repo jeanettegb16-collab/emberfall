@@ -31,6 +31,9 @@ class Player:
         self.combo_t = 0.0
         self.sparks = 0
         self.walk_phase = 0.0
+        self.land_pose_t = self.hit_pose_t = 0.0
+        self.hit_pose = None
+        self.death_visual_y = None
         self._was_air = False
         self._trail_on = False
 
@@ -102,6 +105,8 @@ class Player:
         self.hurt_t -= dt
         self.hit_flash -= dt
         self.combo_t -= dt
+        self.land_pose_t -= dt
+        self.hit_pose_t -= dt
         if self.combo_t <= 0:
             self.combo = 0
 
@@ -213,6 +218,7 @@ class Player:
             self.coyote = .09
             self.jumps = 0
             if not was_ground and self._was_air:
+                self.land_pose_t = .09
                 g.audio.sfx("land")
                 g.fx.sparks(self.x, self.y, (150, 140, 160), 5)
         self._was_air = not self.on_ground
@@ -227,18 +233,23 @@ class Player:
 
     # -------------------------------------------------------------- drawing --
     def draw(self, surf, cam, time, pixel=False):
-        if self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
-            return  # i-frame blink
+        if not pixel and self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
+            return  # original renderer's i-frame blink
         ox, oy = cam.offset()
         x = int(self.x - ox)
         y = int(self.y - oy)
         f = self.facing
         if pixel:
-            from study_sprites import sprite
+            from game_sprites import knight, knight_pose, place, strike_trail
 
-            pose = 2 if self.atk else int(self.on_ground and abs(self.vx) > 30 and math.sin(self.walk_phase) > 0)
-            image = sprite("knight", pose, f, 2, self.wkey)
-            surf.blit(image, (x-image.get_width()//2, y-image.get_height()+2))
+            if self.hp <= 0 and self.death_visual_y is not None:
+                y = int(self.death_visual_y - oy)
+            pose = knight_pose(self, time)
+            if self.hp > 0 and self.hurt_t <= 0 and self.hit_pose_t > 0:
+                pose = self.hit_pose or pose
+            if self.atk and self.hp > 0:
+                strike_trail(surf,x,y,f,self.atk)
+            place(surf, knight(pose, self.wkey, f), x, y)
             return
         walk = math.sin(self.walk_phase) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
         air = not self.on_ground

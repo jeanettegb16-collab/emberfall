@@ -67,14 +67,21 @@ def draw_hud(surf, g, fonts, pixel=False):
         if b.state == "recover":
             text = fonts.s.render("CORE EXPOSED", True, (255, 235, 160))
             surf.blit(text, (VIEW_W // 2 - text.get_width() // 2, VIEW_H - 85))
-    # contextual prompts
-    for prompt in g.prompts:
-        wdt = fonts.m.size(prompt)[0]
-        surf.blit(fonts.m.render(prompt, True, (230, 225, 240)), (VIEW_W // 2 - wdt // 2, VIEW_H - 96))
     if g.state == "play":
         area = next((name for start, name in reversed(AREAS) if p.x >= start), AREAS[0][1])
-        title = fonts.s.render(area, True, (211, 194, 189))
-        surf.blit(title, (VIEW_W // 2 - title.get_width() // 2, 24))
+        title = fonts.s.render(area, True, (223, 207, 182))
+        area_rect = title.get_rect(midtop=(VIEW_W // 2, 22))
+        if pixel:
+            pygame.draw.rect(surf, (32, 29, 29), area_rect.inflate(28, 12))
+        surf.blit(title, area_rect)
+        if g.prompts:
+            prompt = fonts.m.render(g.prompts[0], True, (237, 227, 205))
+            center = (VIEW_W//2, VIEW_H-130 if g.boss_active else VIEW_H-56)
+            rect = prompt.get_rect(center=center)
+            frame = rect.inflate(30, 14)
+            pygame.draw.rect(surf, (31, 28, 28), frame)
+            pygame.draw.rect(surf, (111, 92, 67), frame, 1)
+            surf.blit(prompt, rect)
 
 
 # ------------------------------------------------------------------ menus ---
@@ -128,12 +135,12 @@ def panel(surf, x, y, w, h):
 CONTROLS_TEXT = [
     "A / D or Arrows ....... move",
     "W / Space / Up ........ jump (hold = higher, again in air = double jump)",
-    "Shift .................. dash (i-frames)",
+    "Shift .................. dodge (stamina, brief invulnerability)",
     "J ........................ light attack (chain combos)",
     "K ........................ heavy / special attack",
     "L or Tab ............... switch weapon   (1/2/3 direct)",
     "E ........................ rest at brazier (checkpoint + save)",
-    "Esc ..................... pause",
+    "Esc ..................... pause; Forge upgrades cost sparks",
 ]
 
 
@@ -142,7 +149,7 @@ class ControlsScreen:
         return None
 
     def draw(self, surf, fonts):
-        w, h = 560, 420
+        w, h = 760, 420
         panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
         surf.blit(fonts.l.render("Controls", True, (255, 210, 140)),
                   (VIEW_W // 2 - 60, VIEW_H // 2 - h // 2 + 20))
