@@ -1,6 +1,6 @@
 """HUD and all menu screens. Every value shown is read live from game state."""
 import pygame
-from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS
+from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS, AREAS
 
 
 class Fonts:
@@ -62,12 +62,10 @@ def draw_hud(surf, g, fonts):
     for prompt in g.prompts:
         wdt = fonts.m.size(prompt)[0]
         surf.blit(fonts.m.render(prompt, True, (230, 225, 240)), (VIEW_W // 2 - wdt // 2, VIEW_H - 96))
-    # persistent control legend (subtle, bottom-left) - visible during play
     if g.state == "play":
-        for i, line in enumerate((
-                "A/D move   W/Space jump + double jump   Shift dash",
-                "J light   K heavy   L switch weapon   E brazier   Esc pause")):
-            surf.blit(fonts.s.render(line, True, (125, 120, 135)), (16, VIEW_H - 44 + i * 20))
+        area = next((name for start, name in reversed(AREAS) if p.x >= start), AREAS[0][1])
+        title = fonts.s.render(area, True, (211, 194, 189))
+        surf.blit(title, (VIEW_W // 2 - title.get_width() // 2, 24))
 
 
 # ------------------------------------------------------------------ menus ---

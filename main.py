@@ -9,7 +9,7 @@ import random
 import pygame
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from data import VIEW_W, VIEW_H, WEAPONS, GROUND_Y, BOSS_X
+from data import VIEW_W, VIEW_H, WEAPONS, GROUND_Y, BOSS_X, ARENA_START, LEGACY_CHECKPOINTS, SIGNPOSTS
 from level import Level, make_camera
 from fx import FX
 from audio import Audio
@@ -96,6 +96,7 @@ class Game:
         self.damage_dealt = 0
         self.deaths = 0
         self.checkpoint_idx = 0
+        self.claimed_rewards = set()
         self.boss = None
         self.boss_active = False
         self.die_t = 0.0
@@ -118,6 +119,7 @@ class Game:
         self.deaths = 0
         self.time = 0.0
         self.checkpoint_idx = 0
+        self.claimed_rewards = set()
         self.boss = None
         self.boss_active = False
         self.projectiles = []
@@ -133,11 +135,17 @@ class Game:
         self.player.sparks = d.get("sparks", 0)
         self.sparks_earned = d.get("sparks_earned", 0)
         self.deaths = d.get("deaths", 0)
-        self.checkpoint_idx = d.get("checkpoint", 0)
+        legacy = d.get("checkpoint", 0)
+        old_id = LEGACY_CHECKPOINTS[legacy] if type(legacy) is int and 0 <= legacy < len(LEGACY_CHECKPOINTS) else "gate"
+        checkpoint_id = d.get("checkpoint_id", old_id)
+        self.checkpoint_idx = next((i for i, c in enumerate(self.level.checkpoints)
+                                    if c["id"] == checkpoint_id), 0)
+        self.claimed_rewards = set(d.get("encounter_rewards", []))
         self.player.recalc()
         self.player.hp = min(d.get("hp", self.player.max_hp), self.player.max_hp)
         cp = self.level.checkpoints[self.checkpoint_idx]
         self.player.x = float(cp["x"] + 40)
+        self.player.y = float(cp["y"])
         for c in self.level.checkpoints[:self.checkpoint_idx + 1]:
             c["active"] = True
         taken = set(d.get("taken", []))
@@ -155,7 +163,12 @@ class Game:
 
     def reset_enemies(self):
         from data import SPAWNERS
-        self.enemies = [Enemy(kind, x, GROUND_Y) for kind, x in SPAWNERS]
+        self.enemies = []
+        for kind, x, y, *reward in SPAWNERS:
+            e = Enemy(kind, x, y)
+            if reward:
+                e.encounter_reward = reward[0]
+            self.enemies.append(e)
         self.projectiles = []
         if not getattr(self, "_boss_done", False):
             self.boss = Boss(BOSS_X, GROUND_Y)
@@ -175,6 +188,8 @@ class Game:
         return dict(sparks=p.sparks, hp=int(p.hp), upgrades=self.upgrades,
                     relics=sorted(self.relics), sparks_earned=self.sparks_earned,
                     deaths=self.deaths, checkpoint=self.checkpoint_idx,
+                    checkpoint_id=self.level.checkpoints[self.checkpoint_idx]["id"],
+                    encounter_rewards=sorted(self.claimed_rewards),
                     taken=taken, boss_dead=getattr(self, "_boss_done", False),
                     vol_music=self.audio.vol_music, vol_sfx=self.audio.vol_sfx)
 
@@ -202,6 +217,9 @@ class Game:
                         self.save_now()
                         self.audio.sfx("checkpoint")
                         self.fx.burst(c["x"], c["y"] - 60, (255, 190, 80), 14, 200, 4, .6)
+            if not self.prompts:
+                self.prompts.extend(text for x, y, text in SIGNPOSTS
+                                    if abs(p.x - x) < 82 and abs(p.y - y) < 66)
             # player
             p.update(dt, self.inp, now)
             # pickups
@@ -246,7 +264,7 @@ class Game:
                 self.die_t = 1.5
                 self.audio.sfx("death")
             # boss activation
-            if self.boss is not None and not self.boss_active and p.x > BOSS_X - 500:
+            if self.boss is not None and not self.boss_active and p.x > ARENA_START:
                 self.boss_active = True
                 self.audio.sfx("roar")
                 self.fx.shake(8, .6)
@@ -311,7 +329,7 @@ class Game:
         p = self.player
         cp = self.level.checkpoints[self.checkpoint_idx]
         p.x = float(cp["x"] + 40)
-        p.y = float(GROUND_Y)
+        p.y = float(cp["y"])
         p.vx = p.vy = 0
         p.jumps = 0
         p.hp = p.max_hp

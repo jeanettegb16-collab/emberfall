@@ -7,7 +7,7 @@ file changes the game without touching engine code.
 
 VIEW_W, VIEW_H = 1280, 720
 GRAVITY = 2300.0
-WORLD_W, WORLD_H = 9600, 720
+WORLD_W, WORLD_H = 6000, 720
 GROUND_Y = 640
 
 # ---------------------------------------------------------------- weapons ---
@@ -83,54 +83,66 @@ RELICS = {
 }
 
 # ------------------------------------------------------------------- level --
-# Solid geometry (x, y, w, h)
+# Horizontal scene bands and world-space wayfinding markers.
+AREAS = [(0, "Ashen Gate"), (1390, "Foundry Ruins"),
+         (2990, "Ember Spire"), (4480, "Furnace")]
+SIGNPOSTS = [
+    (410, 640, "J  Light combo    K  Heavy    Shift  Dodge"),
+    (930, 640, "Hold Jump for height; jump again in air"),
+    (1190, 691, "Missed the span? Jump up to the right."),
+    (1430, 640, "Catwalk: Soot Wing   /   Lower works: armored cache"),
+    (1790, 640, "2  Gearhammer breaks armor"),
+    (2930, 640, "Spend sparks in the Forge from the pause menu"),
+    (3195, 640, "Use the cover, or climb to cross above the lane"),
+    (4620, 640, "Furnace ahead"),
+]
+# Height changes and cover matter more than total route length.
 SOLIDS = [
-    (0, 640, 1200, 80),      # Area A: Ashen Gate
-    (1400, 640, 2200, 80),   # Area B: Foundry Ruins
-    (3900, 640, 2500, 80),   # Area C: Ember Spire approach
-    (6700, 640, 1700, 80),   # Area D: boss arena
-    (2380, 560, 160, 80),
-    (2900, 470, 180, 170),
-    (5150, 520, 200, 120),
-    (6660, 300, 40, 340),    # arena left wall
-    (8400, 300, 40, 420),    # arena right wall
+    (-40, 320, 40, 400),                     # world boundary behind the gate
+    (0, 640, 1040, 80), (1040, 691, 245, 29), (1285, 640, 3585, 80),
+    (4870, 640, 1130, 80),                    # walk-in arena floor
+    (1840, 582, 92, 58),                        # lower works: cover block
+    (3240, 568, 92, 72),                       # spire: breaks the Wick lane
+    (5910, 315, 90, 325),                     # final wall, not an entry obstacle
 ]
-# One-way platforms (jump up through, land on top)
 ONEWAYS = [
-    (1230, 570, 140, 16),
-    (1700, 540, 180, 16), (1980, 470, 180, 16),
-    (3640, 580, 110, 16), (3780, 520, 110, 16),
-    (4300, 540, 200, 16), (4560, 460, 200, 16),
-    (6440, 580, 110, 16), (6580, 520, 110, 16),
+    (1095, 589, 128, 14),                      # first jump; safe basin below
+    (1460, 554, 160, 14), (1680, 492, 150, 14),
+    (1915, 477, 625, 14),                      # foundry Wick's catwalk
+    (2590, 545, 146, 14),                      # descent to cooling shrine
+    (3100, 556, 112, 14), (3280, 484, 165, 14),
+    (3510, 472, 208, 14), (3775, 533, 155, 14), # spire flank/escape drop
 ]
-# Spike patches (x, y, w, h) - point up from the floor
-SPIKES = [(3300, 624, 120, 16), (4700, 624, 200, 16)]
-# Lava pools at the bottom of pits
-LAVA = [(1200, 690, 200, 30), (3600, 690, 300, 30), (6400, 690, 300, 30)]
+SPIKES = [(3490, 624, 108, 16)]
+LAVA = []                                      # greybox: no mandatory lethal gaps
 
-# Checkpoint braziers
-CHECKPOINTS = [dict(x=300, y=GROUND_Y), dict(x=2000, y=GROUND_Y), dict(x=3400, y=GROUND_Y),
-               dict(x=4200, y=GROUND_Y), dict(x=6000, y=GROUND_Y), dict(x=6900, y=GROUND_Y)]
+CHECKPOINTS = [dict(id="gate", x=240, y=640), dict(id="shrine", x=2820, y=640),
+               dict(id="furnace", x=4630, y=640)]
+LEGACY_CHECKPOINTS = ("gate", "gate", "shrine", "shrine", "furnace", "furnace")
 
-# Enemy spawners: (kind, x). y defaults to ground.
+# kind, x, feet y, optional unique reward id (amount)
 SPAWNERS = [
-    ("ashling", 750), ("ashling", 1000),
-    ("skitter", 1800), ("ashling", 2300), ("skitter", 2600), ("wick", 3100), ("ashling", 3350),
-    ("bulwark", 4400), ("wick", 4800), ("skitter", 5000), ("ashling", 5400),
-    ("herald", 6150), ("skitter", 6300),
+    ("ashling", 740, 640),
+    ("bulwark", 2190, 640, ("lower_cache", 44)),
+    ("wick", 2290, 477),
+    ("skitter", 3395, 640), ("wick", 3720, 640),
+    ("herald", 4120, 640),
 ]
 
-# Pickups: coins (id, x, y, value), heals, relics
+# Preserve legacy IDs so Continue does not reissue previously claimed rewards.
 COINS = [
-    ("c1", 620, 600, 5), ("c2", 680, 590, 5), ("c3", 740, 600, 5),
-    ("c4", 1270, 530, 5), ("c5", 1330, 530, 10),
-    ("c6", 1760, 500, 5), ("c7", 2040, 430, 10), ("c8", 2500, 600, 5),
-    ("c9", 2950, 430, 15), ("c10", 3150, 600, 5), ("c11", 3700, 540, 5), ("c12", 3830, 480, 10),
-    ("c13", 4360, 500, 5), ("c14", 4620, 420, 10), ("c15", 5250, 480, 15),
-    ("c16", 5600, 600, 5), ("c17", 5900, 600, 5), ("c18", 6500, 540, 5), ("c19", 6630, 480, 10),
-    ("c20", 7200, 600, 10), ("c21", 7800, 600, 10),
+    ("c1", 550, 610, 12), ("c2", 833, 610, 12), ("c3", 950, 610, 12),
+    ("c4", 1135, 557, 8), ("c5", 1190, 557, 8),
+    ("c6", 1510, 522, 8), ("c7", 1760, 418, 10), ("c8", 1970, 610, 12),
+    ("c9", 2135, 445, 10), ("c10", 2480, 610, 12), ("c11", 2320, 445, 10),
+    ("c12", 2470, 445, 12), ("c13", 2670, 610, 16), ("c14", 2780, 610, 18),
+    ("c15", 2868, 610, 18), ("c16", 3170, 526, 8), ("c17", 3430, 610, 8),
+    ("c18", 3630, 440, 10), ("c19", 3960, 610, 10),
+    ("c20", 4370, 610, 10), ("c21", 4770, 610, 10),
 ]
-HEALS = [("h1", 2050, 430), ("h2", 4630, 420), ("h3", 6100, 600)]
-RELIC_PICKUPS = [("rw", "swift", 2980, 430), ("rh", "heart", 5250, 470), ("rwa", "ward", 3250, 600)]
+HEALS = [("h1", 2010, 610), ("h2", 3850, 502), ("h3", 4470, 610)]
+RELIC_PICKUPS = [("rw", "swift", 2485, 445), ("rh", "heart", 3650, 440),
+                 ("rwa", "ward", 4260, 610)]
 
-BOSS_X = 7500
+BOSS_X = 5370
+ARENA_START = BOSS_X - 500

@@ -3,7 +3,7 @@ pickups and all environment rendering (parallax included)."""
 import math
 import pygame
 from data import (SOLIDS, ONEWAYS, SPIKES, LAVA, CHECKPOINTS, COINS, HEALS,
-                  RELIC_PICKUPS, VIEW_W, VIEW_H, WORLD_W, GROUND_Y)
+                  RELIC_PICKUPS, VIEW_W, VIEW_H, WORLD_W, ARENA_START)
 
 
 camera_shake = [0.0, 0.0]  # set by Camera each frame (mag, timeleft handled there)
@@ -216,7 +216,7 @@ class Level:
             if not s.colliderect(view):
                 continue
             r = pygame.Rect(s.x - ox, s.y - oy, s.w, s.h)
-            arena = s.y == GROUND_Y and s.x >= 6700
+            arena = s.x >= ARENA_START
             base = (52, 40, 48) if not arena else (58, 36, 40)
             pygame.draw.rect(surf, base, r)
             pygame.draw.rect(surf, (96, 82, 92), (r.x, r.y, r.w, 3))

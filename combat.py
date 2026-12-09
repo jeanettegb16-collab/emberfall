@@ -69,10 +69,16 @@ def _kill(e, game):
     e.state = "dying"
     e.death_t = .8
     drop = e.def_.get("drop", 5)
+    reward = getattr(e, "encounter_reward", None)
+    label = f"+{drop}"
+    if reward and reward[0] not in game.claimed_rewards:
+        game.claimed_rewards.add(reward[0])
+        drop += reward[1]
+        label = f"Cache +{reward[1]}  /  +{drop} total"
     game.player.sparks += drop
     game.sparks_earned += drop
     game.fx.burst(e.x, e.y - e.hh // 2, e.def_["color"], 16, 300, 4, .5)
-    game.fx.damage_number(e.x, e.y - e.hh - 24, f"+{drop}", (255, 200, 90))
+    game.fx.damage_number(e.x, e.y - e.hh - 24, label, (255, 200, 90))
     game.audio.sfx("boom")
 
 
