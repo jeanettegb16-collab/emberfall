@@ -1,0 +1,241 @@
+"""Batch I release corrections: input, camera, save contract and SDL lifecycle."""
+import os
+import random
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
+os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
+import pygame as pg
+
+import hud
+from data import WORLD_W
+from hud import Fonts, rank_badges
+from level import camera_shake, make_camera
+from main import Game, main as sdl_main
+import savegame
+from test_level_progression import run_route
+
+
+class ReleaseCorrections(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_mode((1280, 720))
+
+    @classmethod
+    def tearDownClass(cls):
+        pg.display.init()
+        pg.font.init()
+
+    def setUp(self):
+        random.seed(15)
+        self.game = Game(Mock(vol_music=.6, vol_sfx=.8), Fonts())
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(savegame, 'SAVE_PATH', Path(temp) / 'save.json'))
+
+    # ------------------------------------------------------------- input ---
+    def test_new_game_spawns_grounded_with_a_fresh_camera(self):
+        self.game.new_game()
+        self.assertTrue(self.game.player.on_ground)
+        self.assertEqual(self.game.cam.x, 0.0)
+        self.assertEqual(camera_shake, [0.0, 0.0])
+
+    def test_jump_pressed_during_a_dash_fires_when_the_dash_ends(self):
+        self.game.new_game()
+        p = self.game.player
+        p.stamina = p.max_stamina
+        self.game.handle_key('dash', True)
+        self.game.update(1 / 60)
+        self.game.inp.end_frame()
+        self.assertGreater(p.dash_t, 0.0)
+        self.game.handle_key('jump', True)
+        self.game.update(1 / 60)
+        self.game.inp.end_frame()
+        self.assertGreater(p.dash_t, 0.0)              # still dashing
+        self.assertEqual(p.vy, 0.0)                    # the dash still owns the launch
+        self.assertTrue(p.dash_jump)                   # press retained, not eaten
+        self.assertNotIn(('jump',), [c.args for c in self.game.audio.sfx.call_args_list])
+        for _ in range(14):
+            self.game.update(1 / 60)
+            self.game.inp.end_frame()
+        self.assertLess(p.vy, -300)                    # the retained press launched
+        self.assertEqual(p.jumps, 0)
+
+    def test_dash_without_jump_stays_grounded_on_the_catwalk(self):
+        self.game.new_game()
+        p = self.game.player
+        p.x, p.y = 2000., 476.99
+        p.on_ground = True
+        self.game.handle_key('dash', True)
+        for _ in range(13):
+            self.game.update(1 / 60)
+            self.game.inp.end_frame()
+            self.assertTrue(p.on_ground)
+        self.assertFalse(p.dash_jump)
+        self.assertAlmostEqual(p.y, 476.99)
+
+    # ------------------------------------------------------------ camera ---
+    def test_continue_at_the_furnace_opens_with_the_camera_on_the_player(self):
+        self.game.load_game({'checkpoint': 2, 'checkpoint_id': 'furnace',
+                             'sparks': 10, 'taken': []})
+        p = self.game.player
+        self.assertAlmostEqual(p.x, 4670.0)
+        self.assertAlmostEqual(self.game.cam.x,
+                               max(0.0, min(WORLD_W - 1280, p.x - 640 + p.facing * 70)))
+        self.assertGreater(self.game.cam.x, 4000)
+        self.assertEqual(camera_shake, [0.0, 0.0])
+
+    def test_shake_is_bounded_to_its_request_and_not_shared_between_cameras(self):
+        a, b = make_camera(), make_camera()
+        a.shake(8, .6)
+        for _ in range(6):
+            a.update(0.0, 1 / 60)
+        self.assertLessEqual(abs(camera_shake[0]), 8)
+        self.assertEqual(a.shake_xy, camera_shake)
+        self.assertEqual(b.shake_xy, [0.0, 0.0])       # never touched by a
+        a.settle()
+        self.assertEqual(a.shake_xy, [0.0, 0.0])
+
+    # --------------------------------------------------- run lifecycle ---
+    def test_victory_starts_a_fresh_run_and_gameover_retries(self):
+        self.game.new_game()
+        self.game.boss_active = True
+        self.game._boss_done = True
+        self.game.state = 'victory_seq'
+        self.game.victory_t = 0.0
+        self.game.update(1 / 60)
+        self.assertEqual(self.game.state, 'victory')
+        self.assertTrue(savegame.load()['boss_dead'])
+        self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.state, 'play')
+        self.assertFalse(self.game._boss_done)
+        self.assertIsNotNone(self.game.boss)
+        self.assertTrue(savegame.load()['boss_dead'])  # save untouched until a brazier
+        self.game.deaths = 3
+        self.game.state = 'gameover'
+        self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.state, 'play')
+        self.assertEqual(self.game.deaths, 3)          # retry keeps the run
+
+    def test_prepare_pixel_builds_once_and_render_reuses_it(self):
+        self.game.new_game()
+        self.assertIsNone(self.game._pixel_world)
+        self.assertTrue(self.game.prepare_pixel())
+        built = self.game._pixel_world
+        self.assertIsNotNone(built)
+        self.assertFalse(self.game.prepare_pixel())
+        with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'), patch('hud.draw_hud'):
+            self.game.render(pg.display.get_surface())
+        self.assertIs(self.game._pixel_world, built)
+
+    # -------------------------------------------------------------- save ---
+    def test_invalid_saves_are_rejected_and_never_enable_continue(self):
+        payloads = ['[]', '7', '"gate"', 'null', '{}', '{"sparks": 5}',
+                    '{"sparks": "5", "hp": 1, "upgrades": {}, "relics": [],'
+                    ' "sparks_earned": 0, "deaths": 0, "checkpoint_id": "gate",'
+                    ' "taken": [], "boss_dead": false}']
+        for payload in payloads:
+            with self.subTest(payload=payload):
+                savegame.SAVE_PATH.write_text(payload)
+                self.assertIsNone(savegame.load())
+                self.assertFalse(savegame.exists())
+        self.game.new_game()
+        self.assertTrue(savegame.save(self.game.collect_save()))
+        self.assertTrue(savegame.exists())
+        self.assertEqual(savegame.load()['checkpoint_id'], 'gate')
+
+    def test_legacy_snapshot_loads_via_title_continue(self):
+        self.game.new_game()
+        old = self.game.collect_save()
+        old.pop('checkpoint_id')
+        old.pop('encounter_rewards')
+        old.update(checkpoint=5, sparks=71, taken=['rw', 'c1'])
+        self.assertTrue(savegame.save(old))
+        self.game.handle_key('esc', True)
+        for _ in range(5):
+            self.game.handle_key('down', True)
+        self.game.handle_key('confirm', True)
+        # Install the pre-Batch B snapshot after the save-and-quit writes its own.
+        self.assertTrue(savegame.save(old))
+        self.game.handle_key('down', True)
+        self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.collect_save()['checkpoint_id'], 'furnace')
+        self.assertEqual(self.game.player.sparks, 71)
+        self.assertIn('swift', self.game.relics)
+
+    def test_save_is_atomic_and_keeps_the_previous_file_on_failure(self):
+        self.game.new_game()
+        first = self.game.collect_save()
+        self.assertTrue(savegame.save(first))
+        before = savegame.SAVE_PATH.read_text(encoding='utf-8')
+        with patch.object(savegame.os, 'replace', side_effect=OSError):
+            self.assertFalse(savegame.save(dict(first, sparks=999)))
+        self.assertEqual(savegame.SAVE_PATH.read_text(encoding='utf-8'), before)
+        self.assertEqual(list(savegame.SAVE_PATH.parent.iterdir()), [savegame.SAVE_PATH])
+        self.assertEqual(savegame.load()['sparks'], first['sparks'])
+
+    def test_failed_save_stays_visible_and_does_not_quit_to_title(self):
+        self.game.new_game()
+        self.game.state = 'pause'
+        for _ in range(5):
+            self.game.handle_key('down', True)
+        self.assertEqual(self.game._pause_menu.sel, 5)
+        with patch.object(savegame, 'save', return_value=False):
+            self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.state, 'pause')
+        self.assertIn('Save failed', self.game._pause_notice)
+        self.game.render(pg.display.get_surface())     # notice draws without error
+        with patch.object(savegame, 'save', return_value=True):
+            self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.state, 'menu')
+
+    def test_earned_sparks_buy_a_forge_upgrade_and_survive_continue(self):
+        run_route(self.game, upper=True)
+        sparks = self.game.player.sparks
+        self.game.handle_key('esc', True)
+        self.game.handle_key('down', True)
+        self.game.handle_key('confirm', True)
+        self.assertIsInstance(self.game.sub, hud.ForgeScreen)
+        self.game.handle_key('confirm', True)
+        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, 120))
+        self.assertEqual(self.game.player.sparks, sparks - 150)
+        self.game.handle_key('esc', True)
+        for _ in range(4):
+            self.game.handle_key('down', True)
+        self.game.handle_key('confirm', True)
+        self.assertEqual(self.game.state, 'menu')
+        self.game.handle_key('down', True)
+        self.game.handle_key('confirm', True)
+        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, 120))
+        self.assertEqual(self.game.player.sparks, sparks - 150)
+
+    def test_forge_rank_badges_do_not_overlap(self):
+        rects = rank_badges(390, 100, 4)
+        self.assertEqual(len(rects), 4)
+        for a, b in zip(rects, rects[1:]):
+            self.assertFalse(a.colliderect(b))
+        self.game.new_game()
+        self.game.upgrades = {'vitality': 3, 'edge': 3, 'breath': 2, 'guard': 2}
+        self.game.state = 'pause'
+        self.game.sub = hud.ForgeScreen(self.game)
+        self.game.render(pg.display.get_surface())
+
+    # --------------------------------------------------------- sdl loop ---
+    def test_sdl_main_starts_and_shuts_down_through_the_real_event_queue(self):
+        pg.event.pump()
+        pg.event.post(pg.Event(pg.QUIT))
+        with patch.dict(os.environ, EMBERFALL_RENDERER='legacy'):
+            self.assertEqual(sdl_main(), 0)
+        self.assertFalse(pg.get_init())
+        self.assertIsNone(pg.mixer.get_init())
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_mode((1280, 720))
+
+
+if __name__ == '__main__':
+    unittest.main()

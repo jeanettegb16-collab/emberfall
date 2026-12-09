@@ -12,8 +12,8 @@ Keep the Pygame engine, Cinder Knight and ruined foundry identity. Depth comes f
 | E2 | [Foundry art-direction studies](ART_DIRECTION.md): pixel, detailed procedural, and hybrid. **Await approval of a revised visual direction before rollout.** Batch E materials and lighting remain available. |
 | F | Apply the approved art direction to all areas; repeat readability and performance checks. |
 | G | Combat feel, effects, interface and contextual onboarding. |
-| H | Theory-led musical prototypes, then approved soundtrack and ambience integration. **Pause for human listening and approval before producing the full soundtrack.** |
-| I | End-to-end route/boss playtesting, comparisons, regression/performance checks and iteration. |
+| H | Theory-led musical prototypes approved; soundtrack production and integration deferred to the separate MusicLab workstream. |
+| I | End-to-end route/boss playtesting, theatrical lighting and CRT presentation, regression/performance checks, and release preparation. [Release evidence](batch-i-review/README.md). |
 
 ## Graphics performance reference (Batches D–F)
 

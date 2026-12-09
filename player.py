@@ -14,7 +14,7 @@ class Player:
         self.vx = self.vy = 0.0
         self.hw, self.hh = 17, 56
         self.facing = 1
-        self.on_ground = False
+        self.on_ground = True       # the gate spawn already stands on the floor
         self.coyote = 0.0
         self.jump_buf = 0.0
         self.jumps = 0            # air jumps used since last landing (double jump)
@@ -24,6 +24,7 @@ class Player:
         self.atk = None          # {weapon, stage, air, phase, t, data, hitset}
         self.dash_t = 0.0
         self.dash_cd = 0.0
+        self.dash_jump = False    # jump press retained across an active dash
         self.invuln = 0.0
         self.hurt_t = 0.0
         self.hit_flash = 0.0
@@ -95,6 +96,20 @@ class Player:
                 return True
         return False
 
+    def _launch(self, air):
+        """Apply a jump launch; air=True is the double jump."""
+        if air:
+            self.vy = -760
+            self.jumps += 1
+            self.g.audio.sfx("djump")
+        else:
+            self.vy = -830
+            self.jumps = 0
+            self.g.audio.sfx("jump")
+        self.on_ground = False
+        self.coyote = 0.0
+        self.jump_buf = 0.0
+
     # ------------------------------------------------------------- update ---
     def update(self, dt, inp, now):
         g = self.g
@@ -111,20 +126,18 @@ class Player:
             self.combo = 0
 
         # jump buffering (press event sets jump_buf)
-        if inp.take("jump", .12, now):
-            self.jump_buf = .12
-        if (self.on_ground or self.coyote > 0) and self.jump_buf > 0:
-            self.vy = -830
-            self.on_ground = False
-            self.coyote = 0.0
-            self.jump_buf = 0.0
-            self.jumps = 0
-            g.audio.sfx("jump")
-        elif not self.on_ground and self.coyote <= 0 and self.jump_buf > 0 and self.jumps < 1:
-            self.vy = -760                      # double jump
-            self.jumps += 1
-            self.jump_buf = 0.0
-            g.audio.sfx("djump")
+        jump_pressed = inp.take("jump", .12, now)
+        jumped = False
+        if self.dash_t > 0:
+            # Retain the press until the dash releases vertical movement.
+            self.dash_jump |= jump_pressed
+        else:
+            if jump_pressed:
+                self.jump_buf = .12
+            grounded = self.on_ground or self.coyote > 0
+            if self.jump_buf > 0 and (grounded or self.jumps < 1):
+                self._launch(not grounded)
+                jumped = True
         if "jump" in inp.just_released and self.vy < -320:
             self.vy = -320                       # variable jump height
 
@@ -164,6 +177,13 @@ class Player:
                 self.dash_t -= dt
                 self.vx = self.facing * 720
                 self.vy = 0.0
+                if self.dash_t <= 0 and self.dash_jump:
+                    self.dash_jump = False
+                    grounded = self.on_ground or self.coyote > 0
+                    if grounded or self.jumps < 1:
+                        self._launch(not grounded)
+                        if 'jump' not in inp.held:
+                            self.vy = -320
             elif self.hurt_t <= 0:
                 left = "left" in inp.held
                 right = "right" in inp.held
@@ -182,10 +202,11 @@ class Player:
                     elif self.vx < 0:
                         self.vx = min(0, self.vx + fr * dt)
                 # dash
-                if inp.take("dash", .15, now) and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
+                if inp.take("dash", .15, now) and not jumped and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
                     self.stamina -= self.dash_cost()
                     self.dash_t = .16
                     self.dash_cd = .45
+                    self.dash_jump = False
                     self.invuln = max(self.invuln, .2)
                     g.audio.sfx("dash")
                     g.fx.sparks(self.x - self.facing * 14, self.y - 20, (200, 220, 255), 6)

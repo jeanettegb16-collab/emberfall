@@ -12,9 +12,11 @@ import pygame as pg
 
 from data import AREAS, ARENA_START, BOSS_X, VIEW_H, VIEW_W, WORLD_W
 from foundry_lighting import pointed, radial, response
+from presentation import AMBIENT, Tungsten
 
 SIZE = VIEW_W // 2, VIEW_H // 2
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
+DIRECT_GAIN = {'torch': .53, 'window': .62, 'hearth': .86}
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,9 @@ class PixelWorld:
     def __init__(self, level):
         self.native = pg.Surface(SIZE).convert()
         self.field = pg.Surface(SIZE).convert()
+        self.actor_field = pg.Surface(SIZE).convert()
+        self.lit_geometry = pg.Surface(SIZE, pg.SRCALPHA).convert_alpha()
+        self.tungsten = Tungsten(level, SIZE)
         self.foreground = pg.Surface((WORLD_W//2, SIZE[1]+24), pg.SRCALPHA).convert_alpha()
         self.zones = []
         self.sources = []
@@ -111,9 +116,12 @@ class PixelWorld:
             pg.draw.rect(self.foreground, (22,22,25), (x,319,24,2))
         self.build_geometry(level)
         self.build_hazards(level)
-        for r,c in ((56,(79,38,13)), (118,(123,65,26)), (144,(48,49,84)), (146,(121,51,21))):
-            radial(r,c)
-            radial(r,shade(c,.83))
+        light_variants = {(r, c) for _, _, r, c, _, _ in self.sources}
+        light_variants.update((r, shade(c, DIRECT_GAIN[kind])) for _, _, r, c, _, kind in self.sources)
+        for radius, color in sorted(light_variants):
+            radial(radius, color)
+            radial(radius, shade(color, .83))
+        radial(56, (66,32,11))
 
     def build_zone(self, i, region):
         left, right = self.region_starts[i:i+2]
@@ -251,7 +259,7 @@ class PixelWorld:
         self.field.blit(radial(r,color),(x-r-ox,y-r-oy),special_flags=ADD)
         if bounds: self.field.set_clip(None)
 
-    def draw(self, level, cam, t, actors=(), projectiles=(), impacts=()):
+    def draw(self, level, cam, t, actors=(), projectiles=(), impacts=(), *, lighting='atmospheric'):
         s=self.native
         ox,oy=(round(n/2) for n in cam.offset())
         s.fill(REGIONS[0].sky)
@@ -260,11 +268,18 @@ class PixelWorld:
             a,b=max(ox,left),min(ox+SIZE[0],right)
             if a<b:
                 s.blit(image,(a-ox,-oy),(a-left,0,b-a,image.get_height()))
+        theatrical = lighting != 'original'
         start=max(0,ox)
-        s.blit(self.foreground,(start-ox,-oy),(start,0,SIZE[0]-start+ox,self.foreground.get_height()))
-        self.field.fill((203,209,218))
+        if theatrical:
+            self.field.fill(AMBIENT)
+            self.tungsten.visible(self.field, self.tungsten.direct, ox, oy)
+        else:
+            s.blit(self.foreground,(start-ox,-oy),(start,0,SIZE[0]-start+ox,self.foreground.get_height()))
+            self.field.fill((203,209,218))
         for x,y,r,color,bounds,kind in self.sources:
             flicker = kind != 'window' and math.sin(t*7+x) < -.24
+            if theatrical:
+                color = shade(color, DIRECT_GAIN[kind])
             self.source(x,y,r,shade(color,.83) if flicker else color,bounds,ox,oy)
         for cp in level.checkpoints:
             if cp['active']:
@@ -273,7 +288,21 @@ class PixelWorld:
             self.source(int(p['x']//2),int(p['y']//2),56,(79,38,13),None,ox,oy)
         for x,y,_,life,heavy in impacts:
             self.source(int(x//2),int(y//2),56,(79,38,13) if heavy or life>.055 else (66,32,11),None,ox,oy)
-        s.blit(self.field,(0,0),special_flags=MUL)
+        if theatrical:
+            s.blit(self.field,(0,0),special_flags=MUL)
+            if lighting == 'atmospheric':
+                self.tungsten.atmosphere(s, ox, oy, t)
+            # Material surfaces keep their light response but block background mist.
+            self.lit_geometry.fill((0,0,0,0))
+            self.lit_geometry.blit(self.foreground,(start-ox,-oy),(start,0,SIZE[0]-start+ox,self.foreground.get_height()))
+            self.lit_geometry.blit(self.field,(0,0),special_flags=MUL)
+            s.blit(self.lit_geometry,(0,0))
+            self.tungsten.visible(s, self.tungsten.fixtures, ox, oy)
+            self.tungsten.visible(s, self.tungsten.silhouettes, ox, oy)
+            self.actor_field.fill((61,62,54))
+            self.actor_field.blit(self.field,(0,0),special_flags=ADD)
+        else:
+            s.blit(self.field,(0,0),special_flags=MUL)
         for x,y,r,color,bounds,kind in self.sources:
             xx,yy=x-ox,y-oy
             if not -95<xx<SIZE[0]+95 or kind=='window': continue

@@ -1,84 +1,44 @@
 # EMBERFALL
 
-A complete 2D side-scrolling hack & slash, built from scratch in Python + pygame.
-No game engine: the game loop, physics, combat engine, enemy AI, level system,
-rendering and audio are all implemented in this project. All graphics and sound
-are generated procedurally at startup - there are no external asset files.
+A keyboard-driven 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. All runtime art and sound are generated locally; review assets are not required to play.
 
-## Story
-The world burned and only the ember road remains. You are the last Cinder
-Knight, walking the ash from the Ashen Gate to the Ember Spire, fighting the
-things the fire left behind - until you face the Furnace Warden in his arena.
+## Launch on Windows
 
-## Run it (Windows)
 ```bat
-pip install pygame
-python main.py
+python -m pip install pygame-ce
+run.bat
 ```
-- Window: 1280x720 at 60 FPS (fixed-timestep simulation, delta-time based).
-- Progress autosaves to `savegame.json` when you rest at a brazier or defeat the boss.
 
-## Controls
+Install the dependency once, then double-click `run.bat` or run `python main.py` from the project. The game opens at 1280×720 and targets 60 FPS. The pixel renderer prepares its cached world on the title's **Preparing the ash road** screen, before you take control.
+
+- `run.bat pixel off` or `run.bat pixel strong` selects a different CRT preset. The default is `subtle`; text and menus stay sharp in every preset.
+- `run.bat legacy` selects the original renderer and bypasses lighting/CRT. It uses the same save and level geometry.
+- When running Python directly, set `EMBERFALL_RENDERER=pixel|legacy` or `EMBERFALL_CRT=off|subtle|strong` (choose one value). For visual comparison use `EMBERFALL_LIGHTING=original|directional|atmospheric`; the pixel default is `atmospheric`.
+
+## Play
+
 | Key | Action |
 |---|---|
-| A / D or arrows | move |
-| W / Space / Up | jump (hold for higher) |
-| Shift | dash (grants i-frames) |
-| J | light attack - chain into combos, buffer during recovery |
-| K | heavy / special attack |
-| L or Tab | switch weapon (1/2/3 select directly) |
-| E | rest at brazier: full heal + checkpoint + save |
-| Esc | pause menu (Forge upgrades, inventory, settings, controls) |
+| A / D or Left / Right | Move |
+| W / Space / Up | Jump; hold for height, press again in the air |
+| Shift | Dodge; costs stamina and briefly grants invulnerability |
+| J / K | Chain light attacks / heavy attack |
+| L / Tab or 1 / 2 / 3 | Cycle or select a weapon |
+| E | Rest at a brazier: refill health and stamina, set checkpoint, and save |
+| Esc | Pause; open the Forge, Inventory, Controls or Settings |
+| Up / Down, Enter | Navigate and confirm menu choices |
 
-## Weapons
-- **Cinder Blade** - fast 3-hit combo. Finisher on a grounded enemy *executes*:
-  +60% damage and grants i-frames.
-- **Gearhammer** - slow, huge knockback. *Armor break*: full damage vs armored
-  foes and staggers them even mid-attack.
-- **Twin Sparks** - long thrusts that lunge you forward and grant brief
-  i-frames during startup.
+**Cinder Blade** chains quick cuts into a strong finisher. **Gearhammer** breaks armor but needs longer openings. **Twin Sparks** trades single-hit damage for reach and a lunge. The upper Foundry catwalk offers a dodge relic; the lower works offer an optional armored cache. Spend sparks in the Forge and watch for the Warden's exposed core before committing to a heavy attack.
 
-Every attack has data-defined damage, startup/active/recovery windows,
-hitbox size, knockback, stun and stamina cost (`data.py`).
+Progress is stored in `savegame.json` beside `main.py`. Save by resting, choosing **Save & Quit to Title**, or defeating the Warden. Closing the window does not autosave. Enter after death retries at your brazier; Enter after victory starts a fresh run without replacing the finished save until you save again. Older numbered checkpoints migrate on Continue. Back up the JSON before starting a new run if you want to keep both.
 
-## Enemies
-Ashling (melee), Skitter (fast hopper), Bulwark (armored - use the hammer),
-Wick Caster (ranged ember bolts, keeps distance), Herald (elite: dash strike
-or radial burst). The boss **Furnace Warden** has three phases with distinct
-attack sets (slam + shockwaves, sweep, fireball volley, charge, ember ring,
-summons) and clear telegraphs.
+## Verify
 
-## Systems
-Health / stamina, healing items, checkpoints & respawn, spark currency,
-upgrade forge (max HP, damage, stamina regen, damage reduction - all feed
-directly into combat math), relic passives found in the level, inventory,
-pause/settings/main menu, game over and victory screens, save/load.
-
-## Architecture
-| File | Responsibility |
-|---|---|
-| `main.py` | app entry, fixed-timestep loop, input manager, scene/state machine, integration, headless test harness |
-| `data.py` | all data-driven definitions: weapons/attacks, enemies, upgrades, level geometry |
-| `player.py` | player controller: movement, buffering, dash, attack state machine |
-| `combat.py` | hit resolution, armor/execute/upgrade damage math |
-| `enemies.py` | shared AI state machine + 5 archetypes + multi-phase boss |
-| `level.py` | geometry, entity collision integration, hazards, pickups, parallax rendering |
-| `fx.py` | particles, weapon trails, damage numbers, screen shake |
-| `audio.py` | fully procedural SFX + music loop, independent volume/mute |
-| `hud.py` | HUD and all menu screens (all values read live from state) |
-| `savegame.py` | JSON save/load |
-
-## Automated test
 ```bat
-set EMBERFALL_TEST=1
-python main.py
+python -B -m unittest discover -s tests
+python -B verify_runtime.py --output "%TEMP%\emberfall-review"
 ```
-Runs a 25-second scripted playthrough headless: movement, jumping, combos,
-weapon switching, dash, enemy engagement, boss fight, death/respawn,
-save/load roundtrip and the victory sequence. Saves screenshots to
-`shot_*.png`. Prints `ALL TESTS PASSED` on success.
 
-## Known limitations
-- Single hand-built level (by design: deliberate areas rather than procedural corridors).
-- Audio is synthesized loops/bursts; no positional mixing.
-- No controller support (keyboard only).
+The regression suite uses isolated saves. The runtime verification uses normal gameplay inputs for both routes and Warden victory, captures matched presentation modes, and records frame timing. To repeat the legacy pass, set `EMBERFALL_RENDERER=legacy` and use a separate output directory. See [release captures and results](batch-i-review/README.md) and [development status](DEVELOPMENT_STATUS.md).
+
+The current in-game audio is unchanged; the externally developed soundtrack is not bundled. The game supports keyboard input and uses one authored, branching level.

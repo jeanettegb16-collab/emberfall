@@ -25,10 +25,26 @@ class PixelWorldTests(unittest.TestCase):
         g = self.game
         snapshot = (g.player.rect(), tuple(map(tuple,g.level.solids)), tuple(map(tuple,g.level.oneways)))
         with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'), patch('hud.draw_hud'):
-            g.render(self.screen)
+            g.render(self.screen, crt='off')
             doubled = pg.transform.scale(pg.transform.scale(self.screen, SIZE), self.screen.get_size())
             self.assertEqual(pg.image.tobytes(doubled,'RGB'),pg.image.tobytes(self.screen,'RGB'))
         self.assertEqual(snapshot, (g.player.rect(), tuple(map(tuple,g.level.solids)), tuple(map(tuple,g.level.oneways))))
+
+    def test_matching_presentation_presets_keep_hud_and_game_state(self):
+        g = self.game
+        g.cam.x = 1715
+        before = g.player.rect(), g.clock, g.player.hp
+        variants = set()
+        hud_crops = set()
+        with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'):
+            for light, crt in (('original','off'), ('directional','off'), ('atmospheric','off'),
+                               ('atmospheric','subtle'), ('atmospheric','strong')):
+                g.render(self.screen, lighting=light, crt=crt, scene_time=1.25)
+                variants.add(pg.image.tobytes(self.screen, 'RGB'))
+                hud_crops.add(pg.image.tobytes(self.screen.subsurface((25,21,256,35)), 'RGB'))
+        self.assertEqual(len(variants), 5)
+        self.assertEqual(len(hud_crops), 1)
+        self.assertEqual((g.player.rect(), g.clock, g.player.hp), before)
 
     def test_legacy_fallback_uses_original_level_renderer(self):
         g = self.game

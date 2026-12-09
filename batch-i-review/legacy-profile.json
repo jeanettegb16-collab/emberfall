@@ -1,0 +1,110 @@
+{
+  "driver": "windows",
+  "resolution": [
+    1280,
+    720
+  ],
+  "renderer": "legacy",
+  "lighting": null,
+  "crt": null,
+  "upper": {
+    "title_prep_ms": 0.0,
+    "first_play_render_ms": 10.827,
+    "frames": 2922,
+    "approach": {
+      "seconds": 15.25,
+      "hp": 100,
+      "sparks": 158,
+      "relics": [
+        "swift",
+        "ward"
+      ],
+      "rewards": []
+    },
+    "victory": {
+      "seconds": 46.08,
+      "hp": 42,
+      "sparks": 314,
+      "damage": 699
+    },
+    "render_ms": {
+      "p50": 1.389,
+      "p95": 2.348,
+      "max": 3.636
+    },
+    "render_flip_ms": {
+      "p50": 1.756,
+      "p95": 4.875,
+      "max": 11.464
+    }
+  },
+  "lower": {
+    "title_prep_ms": 0.0,
+    "first_play_render_ms": 7.455,
+    "frames": 4417,
+    "approach": {
+      "seconds": 24.42,
+      "hp": 125,
+      "sparks": 201,
+      "relics": [
+        "heart",
+        "ward"
+      ],
+      "rewards": [
+        "lower_cache"
+      ]
+    },
+    "victory": {
+      "seconds": 71.0,
+      "hp": 84,
+      "sparks": 351,
+      "damage": 798
+    },
+    "render_ms": {
+      "p50": 1.409,
+      "p95": 1.976,
+      "max": 4.184
+    },
+    "render_flip_ms": {
+      "p50": 1.756,
+      "p95": 4.829,
+      "max": 6.248
+    }
+  },
+  "capped": {
+    "typical": {
+      "render_ms": {
+        "p50": 1.552,
+        "p95": 2.094,
+        "max": 2.47
+      },
+      "full_work_ms": {
+        "p50": 1.974,
+        "p95": 2.866,
+        "max": 4.842
+      },
+      "frame_interval_ms": {
+        "p50": 16.262,
+        "p95": 17.333,
+        "max": 18.242
+      }
+    },
+    "stress": {
+      "render_ms": {
+        "p50": 1.915,
+        "p95": 2.434,
+        "max": 2.929
+      },
+      "full_work_ms": {
+        "p50": 2.436,
+        "p95": 3.264,
+        "max": 5.101
+      },
+      "frame_interval_ms": {
+        "p50": 16.491,
+        "p95": 17.479,
+        "max": 19.879
+      }
+    }
+  }
+}

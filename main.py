@@ -9,7 +9,8 @@ import random
 import pygame
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from data import VIEW_W, VIEW_H, WEAPONS, GROUND_Y, BOSS_X, ARENA_START, LEGACY_CHECKPOINTS, SIGNPOSTS
+from data import (VIEW_W, VIEW_H, WORLD_W, WEAPONS, GROUND_Y, BOSS_X, ARENA_START,
+                  LEGACY_CHECKPOINTS, SIGNPOSTS)
 from level import Level, make_camera
 from fx import FX
 from audio import Audio
@@ -105,6 +106,9 @@ class Game:
         self.player = None
         self.enemies = []
         self.projectiles = []
+        self._pause_notice = None
+        self._save_warning_until = 0
+        self._pixel_world = None
 
     # ---------------------------------------------------------- lifecycle --
     def new_game(self):
@@ -125,6 +129,7 @@ class Game:
         self.projectiles = []
         self.player.recalc()
         self.reset_enemies()
+        self.reset_view()
         self.state = "play"
         self.audio.play_music(restart=True)
 
@@ -158,6 +163,7 @@ class Game:
         if d.get("boss_dead"):
             self.boss = None
             self._boss_done = True
+        self.reset_view()
         self.state = "play"
         self.audio.play_music(restart=True)
 
@@ -179,6 +185,44 @@ class Game:
         e = Enemy(kind, x, GROUND_Y)
         self.enemies.append(e)
 
+    # -------------------------------------------------------------- view ---
+    def reset_view(self):
+        """Snap the camera to the player and drop transient visuals.
+
+        New game, load and retry all open on a stale camera or a mid-swing
+        trail otherwise; a fresh run must never inherit the last one's frame.
+        """
+        p = self.player
+        self.cam.x = max(0.0, min(WORLD_W - VIEW_W, p.x - VIEW_W / 2 + p.facing * 70))
+        self.cam.y = 0.0
+        self.cam.settle()
+        self.fx.parts.clear()
+        self.fx.texts.clear()
+        self.fx.impacts.clear()
+        self.fx.trails.clear()
+        p._trail_on = False
+        self.projectiles = []
+        self._pause_notice = None
+        self._save_warning_until = 0
+
+    def prepare_pixel(self):
+        """Build the pixel renderer's surfaces once, then reuse them.
+
+        The title calls this while it is on screen so the first
+        player-controlled frame never pays for the build.
+        """
+        from pixel_world import PixelWorld, SIZE
+        if self._pixel_world is not None:
+            return False
+        self._pixel_world = PixelWorld(self.level)
+        self._actor_layer = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+        self._pixel_actors = pygame.Surface(SIZE, pygame.SRCALPHA)
+        from presentation import CRT, crt_mask, preset
+        selected = preset('EMBERFALL_CRT', None, CRT, 'subtle')
+        if selected != 'off':
+            crt_mask(selected)
+        return True
+
     # ------------------------------------------------------------- saving --
     def collect_save(self):
         p = self.player
@@ -194,7 +238,9 @@ class Game:
                     vol_music=self.audio.vol_music, vol_sfx=self.audio.vol_sfx)
 
     def save_now(self):
-        savegame.save(self.collect_save())
+        saved = savegame.save(self.collect_save())
+        self._save_warning_until = 0 if saved else self.clock + 4
+        return saved
 
     # ------------------------------------------------------------- update --
     def update(self, dt):
@@ -347,10 +393,11 @@ class Game:
         p.dash_t = p.dash_cd = p.coyote = p.jump_buf = p.hurt_t = 0.0
         p.on_ground = False
         p._trail_on = False
+        p.dash_jump = False
         p.land_pose_t = p.hit_pose_t = 0.0
         p.death_visual_y = None
-        self.fx.impacts.clear()
         self.level.respawn_heals()
+        self.reset_view()
         self.reset_enemies()
         if getattr(self, "_boss_done", False):
             self.boss = None
@@ -378,7 +425,12 @@ class Game:
             if not is_down:
                 return
             if keyname == "confirm" or keyname == "interact":
-                self.respawn()
+                # Victory starts a fresh run; the finished save stays put until
+                # the next brazier, so "play again" never revives a dead Warden.
+                if self.state == "victory":
+                    self.new_game()
+                else:
+                    self.respawn()
             elif keyname == "esc":
                 self._to_menu()
         elif self.state == "controls":
@@ -431,6 +483,7 @@ class Game:
     def _pause_key(self, k, down):
         if not down:
             return
+        self._pause_notice = None
         sub = self.sub
         if isinstance(sub, (hud.ForgeScreen, hud.SettingsScreen, hud.InventoryScreen, hud.ControlsScreen)):
             r = sub.handle(k)
@@ -470,18 +523,21 @@ class Game:
             elif name == "Settings":
                 self.sub = hud.SettingsScreen(self.audio)
             elif name.startswith("Save"):
-                self.save_now()
-                self._to_menu()
+                if self.save_now():
+                    self._to_menu()
+                else:
+                    self._pause_notice = "Save failed - this run is still in memory"
 
     def _to_menu(self):
         self.inp.clear()
         self.state = "menu"
         self.sub = None
+        self._pause_notice = None
         getattr(self, "_pause_menu", None) and setattr(self, "_pause_menu", None)
         self.menu_sel = 0
 
     # ------------------------------------------------------------ render ---
-    def render(self, surf, *, legacy=False):
+    def render(self, surf, *, legacy=False, lighting=None, crt=None, scene_time=None):
         if self.state == "menu":
             self._draw_title(surf)
             return
@@ -493,14 +549,14 @@ class Game:
                 self.settings.draw(surf, self.fonts)
             return
         output = surf
-        t = pygame.time.get_ticks() / 1000.0
+        t = pygame.time.get_ticks() / 1000.0 if scene_time is None else scene_time
         pixel = not legacy and os.environ.get("EMBERFALL_RENDERER", "pixel").lower() != "legacy"
         if pixel:
-            from pixel_world import PixelWorld, SIZE
-            if getattr(self, "_pixel_world", None) is None:
-                self._pixel_world = PixelWorld(self.level)
-                self._actor_layer = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
-                self._pixel_actors = pygame.Surface(SIZE, pygame.SRCALPHA)
+            from presentation import CRT, LIGHTING, finish, preset
+            from pixel_world import SIZE
+            lighting = preset('EMBERFALL_LIGHTING', lighting, LIGHTING, 'atmospheric')
+            crt = preset('EMBERFALL_CRT', crt, CRT, 'subtle')
+            self.prepare_pixel()
             surf = self._actor_layer
             surf.fill((0, 0, 0, 0))
             self.level.draw_pickups(surf, self.cam, t)
@@ -529,12 +585,19 @@ class Game:
         self.player.draw(surf, self.cam, t, pixel=pixel)
         self.fx.draw(surf, pixel=pixel)
         if pixel:
-            native = self._pixel_world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles, self.fx.impacts)
+            world = self._pixel_world
+            native = world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles,
+                                self.fx.impacts, lighting=lighting)
             pygame.transform.scale(surf, SIZE, self._pixel_actors)
+            if lighting != 'original':
+                self._pixel_actors.blit(world.actor_field, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
             native.blit(self._pixel_actors, (0, 0))
             pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
+            finish(output, crt)
             surf = output
         hud.draw_hud(surf, self, self.fonts, pixel=pixel)
+        if self.state == "play" and self.clock < self._save_warning_until:
+            hud.notice(surf, self.fonts, "Could not write save - checkpoint kept for this run")
         if self.state == "pause":
             dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
             dark.fill((8, 6, 12, 170))
@@ -556,6 +619,8 @@ class Game:
                     self._pause_menu = hud.Menu("Paused", items, None)
                     m = self._pause_menu
                 m.draw(surf, self.fonts)
+                if self._pause_notice:
+                    hud.notice(surf, self.fonts, self._pause_notice)
         elif self.state in ("gameover",):
             dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
             dark.fill((20, 4, 6, 190))
@@ -575,6 +640,8 @@ class Game:
                                   (230, 225, 240), 28, dy=60)
                 self._center_text(surf, "The ember road is clear. EMBERFALL ends - for now.", (200, 190, 210), 26, dy=105)
                 self._center_text(surf, "Enter - play again      Esc - title", (180, 175, 190), 24, dy=150)
+                if self._save_warning_until:
+                    hud.notice(surf, self.fonts, "Victory could not be saved")
         elif self.state in ("controls", "settings"):
             dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
             dark.fill((8, 6, 12, 200))
@@ -658,67 +725,100 @@ def _settings_screen(game):
     return None
 
 
+def _prewarm(game, screen):
+    """Show the title with a short Preparing note, then build the pixel assets.
+
+    The build runs while the title is already on screen, so the first
+    player-controlled frame never pays for it. Legacy never prewarms.
+    """
+    if os.environ.get("EMBERFALL_RENDERER", "pixel").lower() == "legacy":
+        return
+    game.render(screen)
+    hud.notice(screen, game.fonts, "Preparing the ash road")
+    pygame.display.flip()
+    game.prepare_pixel()
+
+
+def _shutdown():
+    """Tear down every subsystem the SDL loop opened."""
+    if pygame.mixer.get_init():
+        pygame.mixer.music.stop()
+        pygame.mixer.stop()
+        pygame.mixer.quit()
+    pygame.display.quit()
+    pygame.quit()
+
+
 def main():
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     pygame.mixer.pre_init(22050, -16, 1, 512, allowedchanges=0)
     pygame.init()
     screen = pygame.display.set_mode((VIEW_W, VIEW_H))
     pygame.display.set_caption("EMBERFALL")
-    clock = pygame.time.Clock()
     audio = Audio()
     fonts = hud.Fonts()
     game = Game(audio, fonts)
+    _prewarm(game, screen)
+    clock = pygame.time.Clock()
     running = True
     down_keys = set()   # physically held keys; filters auto-repeat (pygame-ce has no ev.repeat)
-    while running:
-        dt = min(.1, clock.tick(60) / 1000.0)
-        for ev in pygame.event.get():
-            if ev.type == pygame.QUIT:
-                running = False
-            elif ev.type == pygame.WINDOWFOCUSLOST:
-                down_keys.clear()
-                game.inp.clear()
-            elif ev.type == pygame.KEYDOWN:
-                if ev.key in down_keys:
-                    continue                      # auto-repeat of a held key
-                down_keys.add(ev.key)
-                if game.state in ("menu", "pause", "settings") and ev.key in (pygame.K_UP, pygame.K_DOWN):
-                    # menus navigate with Up/Down; during play K_UP is "jump"
-                    k = "up" if ev.key == pygame.K_UP else "down"
-                else:
+    try:
+        while running:
+            dt = min(.1, clock.tick(60) / 1000.0)
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    running = False
+                elif ev.type == pygame.WINDOWFOCUSLOST:
+                    down_keys.clear()
+                    game.inp.clear()
+                    s = _settings_screen(game)
+                    if s is not None:
+                        s.mouse_up()          # a drag must not survive losing focus
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key in down_keys:
+                        continue              # auto-repeat of a held key
+                    down_keys.add(ev.key)
+                    if game.state in ("menu", "pause", "settings") and ev.key in (pygame.K_UP, pygame.K_DOWN):
+                        # menus navigate with Up/Down; during play K_UP is "jump"
+                        k = "up" if ev.key == pygame.K_UP else "down"
+                    else:
+                        k = KEYMAP.get(ev.key)
+                    if k:
+                        game.handle_key(k, True)
+                    elif ev.key == pygame.K_ESCAPE:
+                        game.handle_key("esc", True)
+                    elif ev.key == pygame.K_RETURN:
+                        game.handle_key("confirm", True)
+                elif ev.type == pygame.KEYUP:
+                    down_keys.discard(ev.key)
                     k = KEYMAP.get(ev.key)
-                if k:
-                    game.handle_key(k, True)
-                elif ev.key == pygame.K_ESCAPE:
-                    game.handle_key("esc", True)
-                elif ev.key == pygame.K_RETURN:
-                    game.handle_key("confirm", True)
-            elif ev.type == pygame.KEYUP:
-                down_keys.discard(ev.key)
-                k = KEYMAP.get(ev.key)
-                if k and not any(KEYMAP.get(key) == k for key in down_keys):
-                    game.handle_key(k, False)
-            elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                s = _settings_screen(game)
-                if s is not None and s.mouse_down(*ev.pos):
-                    game.audio.sfx("ui")
-            elif ev.type == pygame.MOUSEMOTION:
-                s = _settings_screen(game)
-                if s is not None:
-                    r = s.mouse_move(*ev.pos)
-                    if r == "tick":      # audible feedback while dragging
+                    if k and not any(KEYMAP.get(key) == k for key in down_keys):
+                        game.handle_key(k, False)
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    s = _settings_screen(game)
+                    if s is not None and s.mouse_down(*ev.pos):
                         game.audio.sfx("ui")
-            elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-                s = _settings_screen(game)
-                if s is not None:
-                    s.mouse_up()
-        # settings/controls screens (from menu) handle keys directly
-        if game.state in ("settings",):
-            pass
-        game.update(dt)
-        game.render(screen)
-        pygame.display.flip()
-        game.inp.end_frame()
+                elif ev.type == pygame.MOUSEMOTION:
+                    s = _settings_screen(game)
+                    if s is not None:
+                        r = s.mouse_move(*ev.pos)
+                        if r == "tick":      # audible feedback while dragging
+                            game.audio.sfx("ui")
+                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                    s = _settings_screen(game)
+                    if s is not None:
+                        s.mouse_up()
+            if not running:
+                break                          # never simulate or draw after quit
+            # settings/controls screens (from menu) handle keys directly
+            if game.state in ("settings",):
+                pass
+            game.update(dt)
+            game.render(screen)
+            pygame.display.flip()
+            game.inp.end_frame()
+    finally:
+        _shutdown()
     return 0
 
 

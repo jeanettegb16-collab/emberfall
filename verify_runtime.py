@@ -38,14 +38,32 @@ def benchmark(output):
 
     screen = pg.display.get_surface()
     fonts = Fonts()
-    report = {"driver": pg.display.get_driver(), "resolution": screen.get_size()}
+    legacy = os.environ.get('EMBERFALL_RENDERER', 'pixel').lower() == 'legacy'
+    report = {"driver": pg.display.get_driver(), "resolution": screen.get_size(),
+              "renderer": 'legacy' if legacy else 'pixel',
+              "lighting": None if legacy else os.environ.get('EMBERFALL_LIGHTING', 'atmospheric'),
+              "crt": None if legacy else os.environ.get('EMBERFALL_CRT', 'subtle')}
     targets = ((400,'gate'),(2330,'foundry'),(3640,'spire'),(4980,'furnace'))
+    comparisons = (('original', 'off', '01-original'), ('directional', 'off', '02-directional'),
+                   ('atmospheric', 'off', '03-atmosphere'), ('atmospheric', 'subtle', '04-crt'))
     for upper in (True, False):
         random.seed(15)
         game = Game(Mock(vol_music=.6, vol_sfx=.8), fonts)
         captured = set()
         render, flip = [], []
         route = 'upper' if upper else 'lower'
+        warm_start = perf_counter()
+        if not legacy:
+            game.prepare_pixel()
+        prep_ms = (perf_counter()-warm_start)*1000
+
+        def shot(g, name):
+            if legacy or route == 'lower' and name not in ('foundry', 'warden', 'clash'):
+                pg.image.save(screen, output/f'{route}-{name}.png')
+                return
+            for light, crt, suffix in comparisons:
+                g.render(screen, lighting=light, crt=crt, scene_time=g.time)
+                pg.image.save(screen, output/f'{route}-{name}-{suffix}.png')
 
         def observe(g):
             start = perf_counter()
@@ -58,18 +76,39 @@ def benchmark(output):
             pg.event.pump()
             for x,name in targets:
                 if name not in captured and g.player.x >= x:
-                    pg.image.save(screen, output/f'{route}-{name}.png')
+                    shot(g, name)
                     captured.add(name)
+            b = g.boss
+            if 'warden' not in captured and g.boss_active and b.state == 'attack' and g.projectiles:
+                shot(g, 'warden')
+                captured.add('warden')
+            if 'clash' not in captured and route == 'lower' and not legacy and g.fx.impacts and g.player.x < 2500:
+                shot(g, 'clash')
+                captured.add('clash')
 
         run_route(game, upper, observe)
+        checkpoint = savegame.load()
+        assert checkpoint and checkpoint['checkpoint_id'] == 'furnace'
+        approach = dict(seconds=round(game.time,2), hp=game.player.hp, sparks=game.player.sparks,
+                        relics=sorted(game.relics), rewards=sorted(game.claimed_rewards))
         seen = duel(game, observe)
         assert game.state == 'victory' and len({phase for phase,_ in seen}) == 3, (route, game.state)
-        assert len(captured) == 4, captured
+        expected_captures = {name for _, name in targets} | {'warden'}
+        if not legacy and not upper:
+            expected_captures.add('clash')
+        assert expected_captures <= captured, captured
+        assert savegame.load()['boss_dead']
+        game.render(screen, scene_time=game.time)
         pg.image.save(screen, output/f'{route}-victory.png')
-        report[route] = dict(cold_render_ms=round(render[0],3), frames=len(render),
+        report[route] = dict(title_prep_ms=round(prep_ms,3), first_play_render_ms=round(render[0],3),
+                             frames=len(render), approach=approach,
+                             victory=dict(seconds=round(game.time,2), hp=game.player.hp,
+                                          sparks=game.player.sparks, damage=game.damage_dealt),
                              render_ms=stats(render[1:]), render_flip_ms=stats(flip[1:]))
 
     game = Game(Mock(vol_music=.6, vol_sfx=.8), fonts)
+    if not legacy:
+        game.prepare_pixel()
     game.new_game()
     game.player.x = 2210
     game.cam.x = 1660

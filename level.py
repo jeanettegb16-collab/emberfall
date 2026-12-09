@@ -6,7 +6,8 @@ from data import (SOLIDS, ONEWAYS, SPIKES, LAVA, CHECKPOINTS, COINS, HEALS,
                   RELIC_PICKUPS, VIEW_W, VIEW_H, WORLD_W, ARENA_START)
 
 
-camera_shake = [0.0, 0.0]  # set by Camera each frame (mag, timeleft handled there)
+# Legacy mirror of the active camera's shake, kept for any existing reader.
+camera_shake = [0.0, 0.0]
 
 
 camera_offset = [0, 0]
@@ -19,10 +20,20 @@ def make_camera():
             self.y = 0.0
             self._mag = 0.0
             self._t = 0.0
+            self._dur = .25
+            self.shake_xy = [0.0, 0.0]
 
         def shake(self, mag, dur=.25):
             self._mag = max(self._mag, mag)
             self._t = max(self._t, dur)
+            self._dur = self._t          # decay is normalised by the active duration
+
+        def settle(self):
+            """Zero the shake; used on new game, load and retry."""
+            self._mag = self._t = 0.0
+            self._dur = .25
+            self.shake_xy = [0.0, 0.0]
+            camera_shake[0] = camera_shake[1] = 0.0
 
         def update(self, target_x, dt):
             # smooth follow with slight look-ahead handled by caller
@@ -30,14 +41,16 @@ def make_camera():
             self.x = max(0.0, min(WORLD_W - VIEW_W, self.x))
             if self._t > 0:
                 self._t -= dt
-                k = self._mag * (self._t / .25)
-                camera_shake[0] = (random.uniform(-1, 1) * k)
-                camera_shake[1] = (random.uniform(-1, 1) * k)
+                k = self._mag * max(0.0, self._t / self._dur)
+                self.shake_xy[0] = (random.uniform(-1, 1) * k)
+                self.shake_xy[1] = (random.uniform(-1, 1) * k)
             else:
-                camera_shake[0] = camera_shake[1] = 0.0
+                self._mag = 0.0
+                self.shake_xy[0] = self.shake_xy[1] = 0.0
+            camera_shake[0], camera_shake[1] = self.shake_xy
 
         def offset(self):
-            return (self.x + camera_shake[0], self.y + camera_shake[1])
+            return (self.x + self.shake_xy[0], self.y + self.shake_xy[1])
 
     import random
     return Cam()
@@ -101,7 +114,9 @@ class Level:
                 r = e.rect()
         if e.vy >= 0 and not on_ground:
             for o in self.oneways:
-                if prev_bottom <= o.top + 2 and r.colliderect(o):
+                # Use the float feet: the integer rect can miss both a
+                # subpixel landing and the snapped height during a dash.
+                if prev_bottom <= o.top + 2 and e.y >= o.top - .01 and r.right > o.left and r.left < o.right:
                     e.y = o.top - .01
                     e.vy = 0
                     on_ground = True

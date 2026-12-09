@@ -125,6 +125,21 @@ class Menu:
             surf.blit(txt, (x + 60, y + 64 + i * 38))
 
 
+def notice(surf, fonts, text, dy=0):
+    """Concise transient message, e.g. save feedback under the pause menu."""
+    img = fonts.s.render(text, True, (255, 176, 120))
+    rect = img.get_rect(midtop=(VIEW_W // 2, VIEW_H - 46 + dy))
+    frame = rect.inflate(24, 10)
+    pygame.draw.rect(surf, (31, 28, 28), frame)
+    pygame.draw.rect(surf, (111, 92, 67), frame, 1)
+    surf.blit(img, rect)
+
+
+def rank_badges(x, y, count, size=14, step=18):
+    """Non-overlapping rank pips for one Forge row."""
+    return [pygame.Rect(x + i * step, y, size, size) for i in range(count)]
+
+
 def panel(surf, x, y, w, h):
     p = pygame.Surface((w, h), pygame.SRCALPHA)
     p.fill((18, 14, 24, 235))
@@ -300,15 +315,14 @@ class ForgeScreen:
             col = (240, 235, 245) if i == self.sel else (180, 175, 190)
             surf.blit(fonts.m.render(("> " if i == self.sel else "   ") + u["name"] + " - " + u["desc"],
                                      True, col), (x0, y))
-            for j in range(u["max"]):
-                c = (255, 190, 60) if j < lvl else (70, 66, 80)
-                pygame.draw.rect(surf, c, (x0 + 380, y + 4 + j * 0, 14, 14), border_radius=2)
+            for j, rect in enumerate(rank_badges(x0 + 380, y + 2, u["max"])):
+                pygame.draw.rect(surf, (255, 190, 60) if j < lvl else (70, 66, 80), rect, border_radius=2)
             if lvl >= u["max"]:
-                surf.blit(fonts.s.render("MAX", True, (150, 200, 150)), (x0 + 430, y))
+                surf.blit(fonts.s.render("MAX", True, (150, 200, 150)), (x0 + 380, y + 22))
             elif self.g.player.sparks >= u["cost"][lvl]:
-                surf.blit(fonts.s.render(f"{u['cost'][lvl]} sparks", True, (255, 220, 140)), (x0 + 380, y + 24))
+                surf.blit(fonts.s.render(f"{u['cost'][lvl]} sparks", True, (255, 220, 140)), (x0 + 380, y + 22))
             else:
-                surf.blit(fonts.s.render(f"need {u['cost'][lvl]}", True, (120, 100, 90)), (x0 + 380, y + 24))
+                surf.blit(fonts.s.render(f"need {u['cost'][lvl]}", True, (120, 100, 90)), (x0 + 380, y + 22))
         surf.blit(fonts.s.render("Up/Down select  Enter buy  Esc back", True, (150, 145, 160)),
                   (x0, VIEW_H // 2 + h // 2 - 30))
 
