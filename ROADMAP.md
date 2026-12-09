@@ -9,6 +9,7 @@ Keep the Pygame engine, Cinder Knight and ruined foundry identity. Depth comes f
 | C | Warden staging, readable attacks and recovery, and ordinary-input completion and retry. |
 | D | Composable seeded procedural materials, contact sheets and generation/caching measurements. |
 | E | Representative software lighting and atmosphere prototype, off/on screenshots and profiling. **Pause for approval before expanding the renderer.** No backend migration without separate approval. |
+| E2 | [Foundry art-direction studies](ART_DIRECTION.md): pixel, detailed procedural, and hybrid. **Await approval of a revised visual direction before rollout.** Batch E materials and lighting remain available. |
 | F | Apply the approved art direction to all areas; repeat readability and performance checks. |
 | G | Combat feel, effects, interface and contextual onboarding. |
 | H | Theory-led musical prototypes, then approved soundtrack and ambience integration. **Pause for human listening and approval before producing the full soundtrack.** |
