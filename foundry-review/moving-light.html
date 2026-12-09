@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>EMBERFALL: moving-light study</title>
+<style>body{background:#171620;color:#e1d3c4;font:16px system-ui;margin:2em}canvas{width:min(768px,95vw);height:auto;border:1px solid #655b61}button{margin-left:1em}</style>
+<h1>Foundry: moving-light study</h1><p>One light circles the same two material tiles. The dot marks the incident direction.</p>
+<canvas width="384" height="194" aria-label="Animated stone and steel material samples"></canvas>
+<p><label>Frame <input id="frame" type="range" min="0" max="23" value="0"></label><button>Pause / play</button></p>
+<script>
+const c=document.querySelector('canvas').getContext('2d'), slider=document.querySelector('input');
+const sheet=new Image(); let i=0, run=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(){if(sheet.complete && sheet.naturalWidth)c.drawImage(sheet,(i%4)*384,Math.floor(i/4)*194,384,194,0,0,384,194);slider.value=i;}
+sheet.onload=draw;sheet.src='moving-light.png';
+slider.oninput=()=>{run=false;i=Number(slider.value);draw();};document.querySelector('button').onclick=()=>{run=!run;};
+setInterval(()=>{if(run){i=(i+1)%24;draw();}},90);
+</script>

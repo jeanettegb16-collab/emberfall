@@ -1,0 +1,178 @@
+{
+  "driver": "windows",
+  "size": [
+    1280,
+    720
+  ],
+  "cold_prepare_s": 1.278,
+  "frames_per_case": 120,
+  "1/4 axes typical": {
+    "base": {
+      "p50_ms": 0.188,
+      "p95_ms": 0.24,
+      "max_ms": 0.599
+    },
+    "light field": {
+      "p50_ms": 0.091,
+      "p95_ms": 0.164,
+      "max_ms": 0.303
+    },
+    "resolve": {
+      "p50_ms": 2.281,
+      "p95_ms": 3.319,
+      "max_ms": 3.346
+    },
+    "atmosphere": {
+      "p50_ms": 1.538,
+      "p95_ms": 2.064,
+      "max_ms": 2.189
+    },
+    "actors + HUD": {
+      "p50_ms": 0.205,
+      "p95_ms": 0.358,
+      "max_ms": 0.559
+    },
+    "full render": {
+      "p50_ms": 4.422,
+      "p95_ms": 5.95,
+      "max_ms": 6.151
+    }
+  },
+  "1/4 axes stress": {
+    "base": {
+      "p50_ms": 0.199,
+      "p95_ms": 0.311,
+      "max_ms": 0.494
+    },
+    "light field": {
+      "p50_ms": 0.816,
+      "p95_ms": 1.049,
+      "max_ms": 1.435
+    },
+    "resolve": {
+      "p50_ms": 2.236,
+      "p95_ms": 3.312,
+      "max_ms": 5.357
+    },
+    "atmosphere": {
+      "p50_ms": 1.673,
+      "p95_ms": 2.304,
+      "max_ms": 2.895
+    },
+    "actors + HUD": {
+      "p50_ms": 0.333,
+      "p95_ms": 0.533,
+      "max_ms": 0.944
+    },
+    "full render": {
+      "p50_ms": 5.319,
+      "p95_ms": 7.378,
+      "max_ms": 10.118
+    }
+  },
+  "1/2 axes typical": {
+    "base": {
+      "p50_ms": 0.184,
+      "p95_ms": 0.292,
+      "max_ms": 0.33
+    },
+    "light field": {
+      "p50_ms": 0.084,
+      "p95_ms": 0.125,
+      "max_ms": 0.134
+    },
+    "resolve": {
+      "p50_ms": 2.164,
+      "p95_ms": 3.441,
+      "max_ms": 4.109
+    },
+    "atmosphere": {
+      "p50_ms": 1.451,
+      "p95_ms": 2.131,
+      "max_ms": 2.79
+    },
+    "actors + HUD": {
+      "p50_ms": 0.197,
+      "p95_ms": 0.389,
+      "max_ms": 0.522
+    },
+    "full render": {
+      "p50_ms": 4.174,
+      "p95_ms": 6.179,
+      "max_ms": 7.574
+    }
+  },
+  "1/2 axes stress": {
+    "base": {
+      "p50_ms": 0.183,
+      "p95_ms": 0.252,
+      "max_ms": 0.379
+    },
+    "light field": {
+      "p50_ms": 0.759,
+      "p95_ms": 0.909,
+      "max_ms": 1.425
+    },
+    "resolve": {
+      "p50_ms": 2.075,
+      "p95_ms": 2.445,
+      "max_ms": 3.881
+    },
+    "atmosphere": {
+      "p50_ms": 1.533,
+      "p95_ms": 1.876,
+      "max_ms": 2.443
+    },
+    "actors + HUD": {
+      "p50_ms": 0.288,
+      "p95_ms": 0.444,
+      "max_ms": 0.571
+    },
+    "full render": {
+      "p50_ms": 4.973,
+      "p95_ms": 5.432,
+      "max_ms": 8.111
+    }
+  },
+  "1/4 axes typical without static cache": {
+    "base": {
+      "p50_ms": 0.178,
+      "p95_ms": 0.203,
+      "max_ms": 0.267
+    },
+    "light field": {
+      "p50_ms": 0.449,
+      "p95_ms": 0.605,
+      "max_ms": 0.786
+    },
+    "resolve": {
+      "p50_ms": 1.987,
+      "p95_ms": 2.36,
+      "max_ms": 3.029
+    },
+    "atmosphere": {
+      "p50_ms": 1.425,
+      "p95_ms": 1.692,
+      "max_ms": 2.155
+    },
+    "actors + HUD": {
+      "p50_ms": 0.192,
+      "p95_ms": 0.273,
+      "max_ms": 0.341
+    },
+    "full render": {
+      "p50_ms": 4.295,
+      "p95_ms": 4.756,
+      "max_ms": 5.833
+    }
+  },
+  "original fixed-camera render": {
+    "p50_ms": 2.597,
+    "p95_ms": 3.213
+  },
+  "process_MiB": {
+    "working": 94.4,
+    "peak": 104.5
+  },
+  "review_asset_bytes": 1576188
+}

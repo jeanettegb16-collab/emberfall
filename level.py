@@ -253,6 +253,11 @@ class Level:
                 pygame.draw.polygon(surf, (170, 160, 180),
                                     [(x0 + i, y0 + s.h), (x0 + i + 6, y0), (x0 + i + 12, y0 + s.h)])
 
+        self.draw_pickups(surf, cam, time)
+
+    def draw_pickups(self, surf, cam, time):
+        ox, oy = cam.offset()
+        view = pygame.Rect(int(ox), 0, VIEW_W, VIEW_H)
         # checkpoints / braziers
         for c in self.checkpoints:
             if not pygame.Rect(c["x"] - 30, c["y"] - 90, 60, 90).colliderect(view):
