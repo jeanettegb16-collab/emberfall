@@ -163,7 +163,7 @@ class Enemy:
             self.hit_set.add(p)
 
     # ------------------------------------------------------------ drawing ---
-    def draw(self, surf, cam, time):
+    def draw(self, surf, cam, time, pixel=False):
         ox, oy = cam.offset()
         x = int(self.x - ox)
         y = int(self.y - oy)
@@ -192,7 +192,13 @@ class Enemy:
                     pygame.draw.ellipse(surf, (255, 138, 161), (zone.x, y-15, zone.w, 14), 2)
                 else:
                     pygame.draw.line(surf, (255, 208, 126), (zone.left, y-3), (zone.right, y-3), 2)
-        self._body(surf, x + lean, y - self.hh, time, fade, tele)
+        if pixel and self.state != "dying" and self.kind in ("wick", "bulwark"):
+            from study_sprites import sprite
+
+            image = sprite(self.kind, 2 if tele else 0, f, 2)
+            surf.blit(image, (x+lean-image.get_width()//2, y-image.get_height()+2))
+        else:
+            self._body(surf, x + lean, y - self.hh, time, fade, tele)
 
     def _body(self, s, x, y, time, alpha, tele=False):
         c = tuple(int((v + (255 - v) * (.34 if tele else 0)) * alpha) for v in self.def_["color"])

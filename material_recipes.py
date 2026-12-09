@@ -14,7 +14,7 @@ class Palette:
 
 
 STONE = Palette((30, 35, 44), (72, 79, 88), (121, 131, 140))
-BASALT = Palette((24, 23, 29), (62, 52, 55), (103, 83, 77))
+BASALT = Palette((19, 20, 25), (45, 38, 43), (113, 87, 76))
 GLASS = Palette((19, 17, 26), (44, 33, 48), (104, 83, 112))
 IRON = Palette((26, 29, 32), (65, 68, 68), (126, 130, 125))
 STEEL = Palette((37, 46, 57), (86, 101, 110), (150, 164, 166))
@@ -29,11 +29,18 @@ def rock(seed, name, palette):
     n = fbm(seed, 5, 6)
     broad = value(seed + 1, 3, 3)
     cells = voronoi(seed + 5, 7 if name == 'volcanic_rock' else 4, 5)
-    seam = warp(lambda u, v: cells(u, v)[1], broad, value(seed + 6, 4, 4), .11)
+    seam = warp(lambda u, v: cells(u, v)[1], broad, value(seed + 6, 4, 4), .18)
+    vesicles = value(seed + 9, 19, 17)
+    strata = fbm(seed + 11, 3, 13, 2)
 
     def sample(u, v):
         grain, field = n(u, v), broad(u, v)
-        edge = ease(seam(u, v) / .19)
+        edge = 1 - (1-ease(seam(u, v) / .13)) * ease((field-.19)*3.2)
+        if name == 'volcanic_rock':
+            pits = ease((vesicles(u,v) - .62) * 5.4) * ease((grain-.29)*4.8)
+            slab = strata(u,v+.10*field)
+            color = palette.at(.26 + .46*slab + .17*grain - .46*pits)
+            return color, .46 + .20*slab - .31*pits, .96, BLACK
         tone = .23 + grain * .32 + field * .30 + edge * .13
         if name == 'weathered_masonry':
             edge = ease(bricks(u, v) / (.065 + grain * .06))
@@ -63,29 +70,38 @@ def manufactured(seed, name):
     n = fbm(seed, 6, 6)
     patch = value(seed + 1, 4, 4)
     grain = fbm(seed + 2, 23, 3)
-    dents = voronoi(seed + 3, 11, 8)
+    scratches = value(seed + 3, 4, 31)
+    pits = value(seed + 4, 23, 19)
+    streak = fbm(seed + 5, 12, 3, 2)
+    split = warp(lambda u,v: bar_distance(u,4), patch, n, .055)
 
     def sample(u, v):
-        fine, broad, fiber = n(u, v), patch(u, v), grain(u, v)
+        fine, broad = n(u, v), patch(u, v)
         if name == 'industrial_grating':
             upright = 1 - ease((bar_distance(u, 6) - .10) / .10)
             cross = 1 - ease((bar_distance(v, 5) - .065) / .09)
             grid = max(upright, cross * .82)
             return blend((19, 19, 23), IRON.at(.36 + fine * .45), grid), .12 + grid * .63, .80, BLACK
         if name == 'burned_timber':
-            seam = ease((bar_distance(u, 4) - .016) / .075)
-            wood = TIMBER.at((.25 + fiber * .60) * (.63 + seam * .37))
-            char = ease((broad - .42) * 3.8)
-            return blend(wood, (25, 23, 25), char), .17 + seam * .32 + fiber * .21, .91, BLACK
+            seam = ease((split(u,v) - .018) / .07)
+            fiber = grain(u+.06*streak(u,v),v)
+            char = ease((broad*.54 + (1-seam)*.24 + streak(u,v)*.22-.39)*5)
+            scale = ease((fiber + fine*.35 - .74)*5)
+            wood = TIMBER.at((.23 + fiber*.61)*(.63 + seam*.37))
+            return blend(wood, (22+int(10*scale),21,23), char), .15 + seam*.34 + fiber*.14 - char*.10, .94, BLACK
         if name == 'soot_covered':
-            soot = ease((broad + fine * .22 - .38) * 2.8)
-            return blend(IRON.at(.44 + fine * .35), (28, 25, 29), soot), .33 + fine * .14, .60 + soot * .31, BLACK
+            lip = 1-ease(bar_distance(v,2)/.32)
+            soot = ease((.60*streak(u,v)+.30*lip+.10*fine-.30)*5)
+            return blend(IRON.at(.43+fine*.14), (24,22,23), soot), .38 + fine*.09, .59 + soot*.38, BLACK
         if name == 'forged_steel':
-            impression = ease(dents(u, v)[0] / .63)
-            return STEEL.at(.39 + fine * .30 + impression * .16), .28 + impression * .19 + fiber * .10, .41 + .16 * fine, BLACK
-        edge = 1 - ease(bar_distance(v, 3) / .19)
-        rust = ease((broad + edge * .29 + fine * .24 - .48) * 2.7)
-        return blend(IRON.at(.38 + fine * .4), RUST.at(.26 + fine * .61), rust), .30 + fine * .13 + rust * .09, .52 + rust * .36, BLACK
+            scratch = ease((scratches(u,v)-.70)*7) * ease((broad-.40)*4)
+            return STEEL.at(.49 + broad*.25 + scratch*.22), .49 + broad*.08 - scratch*.035, .32 + fine*.12, BLACK
+        edge = 1 - ease(bar_distance(v, 3) / .25)
+        drip = streak(u,v)
+        rust = ease((broad*.38 + edge*.24 + drip*.30 + fine*.08 - .40) * 6)
+        pit = ease((pits(u,v)-.50)*4)*rust
+        color = blend(IRON.at(.46+fine*.19), RUST.at(.46+fine*.45-pit*.58), rust)
+        return color, .46+fine*.08+rust*.09-pit*.21, .49+rust*.46, BLACK
     return sample
 
 

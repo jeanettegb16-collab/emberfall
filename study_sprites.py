@@ -13,7 +13,7 @@ FIRE=(250,171,81)
 
 
 @lru_cache(maxsize=32)
-def sprite(kind, pose=0, facing=1, scale=1):
+def sprite(kind, pose=0, facing=1, scale=1, weapon="blade"):
     art=pg.Surface((48,44),pg.SRCALPHA)
 
     def layer(points,color,outline=True):
@@ -43,9 +43,17 @@ def sprite(kind, pose=0, facing=1, scale=1):
         hand=((29,26),(32,21),(33,14))[pose]
         layer([(23,20),(26,20),(hand[0]+1,hand[1]-1),(hand[0]+2,hand[1]+2),hand,(26,25)],DARK)
         x,y=hand
-        layer([(x-2,y+3),(x+2,y+4),(x+6,y+1),(x+12,y-9),(x+11,y-12),(x+7,y-8),(x+3,y-1)],STEEL)
-        line([(x+5,y+1),(x+11,y-9)],(218,197,151))
-        line([(x+1,y),(x+5,y+3)],(175,111,65))
+        if weapon == 'hammer':
+            line([(x-6,y+6),(x+9,y-8)],(152,116,76))
+            layer([(x+3,y-10),(x+9,y-15),(x+16,y-8),(x+10,y-2)],STEEL)
+            line([(x+4,y-10),(x+9,y-14),(x+15,y-8)],EDGE)
+        elif weapon == 'lance':
+            for j in (0,5):
+                layer([(x-3-j,y+2),(x+10-j,y-8),(x+13-j,y-8),(x+1-j,y+3)],(117,184,181))
+        else:
+            layer([(x-2,y+3),(x+2,y+4),(x+6,y+1),(x+12,y-9),(x+11,y-12),(x+7,y-8),(x+3,y-1)],STEEL)
+            line([(x+5,y+1),(x+11,y-9)],(218,197,151))
+            line([(x+1,y),(x+5,y+3)],(175,111,65))
     elif kind=='wick':
         layer([(18,13),(23,10),(28,17),(29,24),(27,28),(31,42),(25,39),(23,42),(18,39),(13,42),(16,29),(14,24)],(74,66,56))
         line([(19,23),(18,33),(17,37)],(114,94,71))

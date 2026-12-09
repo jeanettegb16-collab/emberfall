@@ -18,11 +18,14 @@ def bar(surf, x, y, w, h, frac, col, bg=(30, 26, 34)):
     pygame.draw.rect(surf, (90, 84, 100), (x, y, w, h), 1, border_radius=4)
 
 
-def draw_hud(surf, g, fonts):
+def draw_hud(surf, g, fonts, pixel=False):
     p = g.player
+    if pixel:
+        panel = [(14,26),(24,16),(290,16),(300,26),(300,61),(290,71),(24,71),(14,61)]
+        pygame.draw.polygon(surf,(31,29,27),panel)
+        pygame.draw.lines(surf,(117,97,67),True,panel,2)
     # health
     bar(surf, 24, 20, 260, 20, p.hp / p.max_hp, (220, 70, 60))
-    fonts.m.render
     surf.blit(fonts.s.render(f"HP {p.hp}/{p.max_hp}", True, (255, 230, 230)), (32, 19))
     # stamina
     bar(surf, 24, 46, 200, 12, p.stamina / p.max_stamina, (120, 190, 220))

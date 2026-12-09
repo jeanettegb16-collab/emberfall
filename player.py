@@ -226,13 +226,20 @@ class Player:
             g.audio.sfx("death")
 
     # -------------------------------------------------------------- drawing --
-    def draw(self, surf, cam, time):
+    def draw(self, surf, cam, time, pixel=False):
         if self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
             return  # i-frame blink
         ox, oy = cam.offset()
         x = int(self.x - ox)
         y = int(self.y - oy)
         f = self.facing
+        if pixel:
+            from study_sprites import sprite
+
+            pose = 2 if self.atk else int(self.on_ground and abs(self.vx) > 30 and math.sin(self.walk_phase) > 0)
+            image = sprite("knight", pose, f, 2, self.wkey)
+            surf.blit(image, (x-image.get_width()//2, y-image.get_height()+2))
+            return
         walk = math.sin(self.walk_phase) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
         air = not self.on_ground
         # legs

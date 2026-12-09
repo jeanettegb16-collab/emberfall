@@ -1,0 +1,71 @@
+{
+  "driver": "windows",
+  "resolution": [
+    1280,
+    720
+  ],
+  "upper": {
+    "cold_render_ms": 647.042,
+    "frames": 3056,
+    "render_ms": {
+      "p50": 1.709,
+      "p95": 2.642,
+      "max": 3.691
+    },
+    "render_flip_ms": {
+      "p50": 2.103,
+      "p95": 4.866,
+      "max": 12.335
+    }
+  },
+  "lower": {
+    "cold_render_ms": 17.466,
+    "frames": 3986,
+    "render_ms": {
+      "p50": 1.672,
+      "p95": 2.544,
+      "max": 3.93
+    },
+    "render_flip_ms": {
+      "p50": 2.041,
+      "p95": 4.836,
+      "max": 6.963
+    }
+  },
+  "capped": {
+    "typical": {
+      "render_ms": {
+        "p50": 1.609,
+        "p95": 2.083,
+        "max": 2.621
+      },
+      "full_work_ms": {
+        "p50": 2.014,
+        "p95": 3.373,
+        "max": 4.434
+      },
+      "frame_interval_ms": {
+        "p50": 16.237,
+        "p95": 17.431,
+        "max": 18.577
+      }
+    },
+    "stress": {
+      "render_ms": {
+        "p50": 2.126,
+        "p95": 2.846,
+        "max": 3.672
+      },
+      "full_work_ms": {
+        "p50": 2.654,
+        "p95": 3.392,
+        "max": 4.35
+      },
+      "frame_interval_ms": {
+        "p50": 16.366,
+        "p95": 17.456,
+        "max": 18.478
+      }
+    }
+  }
+}

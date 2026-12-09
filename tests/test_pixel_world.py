@@ -1,0 +1,53 @@
+import os
+import unittest
+from unittest.mock import Mock, patch
+
+import pygame as pg
+
+from hud import Fonts
+from main import Game
+from pixel_world import SIZE
+
+
+class PixelWorldTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_mode((1280, 720))
+
+    def setUp(self):
+        self.game = Game(Mock(vol_music=.6, vol_sfx=.8), Fonts())
+        self.game.new_game()
+        self.screen = pg.display.get_surface()
+
+    def test_world_is_nearest_and_does_not_replace_collision(self):
+        g = self.game
+        snapshot = (g.player.rect(), tuple(map(tuple,g.level.solids)), tuple(map(tuple,g.level.oneways)))
+        with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'), patch('hud.draw_hud'):
+            g.render(self.screen)
+            doubled = pg.transform.scale(pg.transform.scale(self.screen, SIZE), self.screen.get_size())
+            self.assertEqual(pg.image.tobytes(doubled,'RGB'),pg.image.tobytes(self.screen,'RGB'))
+        self.assertEqual(snapshot, (g.player.rect(), tuple(map(tuple,g.level.solids)), tuple(map(tuple,g.level.oneways))))
+
+    def test_legacy_fallback_uses_original_level_renderer(self):
+        g = self.game
+        with patch.dict(os.environ, EMBERFALL_RENDERER='legacy'), patch.object(g.level,'draw',wraps=g.level.draw) as old:
+            g.render(self.screen)
+            old.assert_called_once()
+            self.assertIsNone(getattr(g,'_pixel_world',None))
+
+    def test_regions_and_physical_source_animation(self):
+        g = self.game
+        with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'):
+            g.render(self.screen)
+        world = g._pixel_world
+        canvases = set()
+        for target in (0,1700,3150,4720):
+            g.cam.x = target
+            canvases.add(pg.image.tobytes(world.draw(g.level,g.cam,0),'RGB'))
+        self.assertEqual(len(canvases),4)
+        g.cam.x=1700
+        first=pg.image.tobytes(world.draw(g.level,g.cam,0),'RGB')
+        second=pg.image.tobytes(world.draw(g.level,g.cam,.24),'RGB')
+        self.assertNotEqual(first,second)

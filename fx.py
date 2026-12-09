@@ -74,6 +74,8 @@ class FX:
     def draw(self, surf):
         ox, oy = self.cam.offset()
         for p in self.parts:
+            if not ox-8 < p.x < ox+surf.get_width()+8 or not oy-8 < p.y < oy+surf.get_height()+8:
+                continue
             f = max(0.0, p.life / p.max)
             s = max(1, int(p.size * f))
             c = tuple(int(v * (0.4 + 0.6 * f)) for v in p.color)

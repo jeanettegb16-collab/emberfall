@@ -487,8 +487,20 @@ class Game:
             else:
                 self.settings.draw(surf, self.fonts)
             return
-        # world
-        self.level.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
+        output = surf
+        t = pygame.time.get_ticks() / 1000.0
+        pixel = os.environ.get("EMBERFALL_RENDERER", "pixel").lower() != "legacy"
+        if pixel:
+            from pixel_world import PixelWorld, SIZE
+            if getattr(self, "_pixel_world", None) is None:
+                self._pixel_world = PixelWorld(self.level)
+                self._actor_layer = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
+                self._pixel_actors = pygame.Surface(SIZE, pygame.SRCALPHA)
+            surf = self._actor_layer
+            surf.fill((0, 0, 0, 0))
+            self.level.draw_pickups(surf, self.cam, t)
+        else:
+            self.level.draw(surf, self.cam, t)
         ents = [e for e in self.enemies]
         if self.boss is not None:
             ents.append(self.boss)
@@ -496,6 +508,8 @@ class Game:
         ox, oy = self.cam.offset()
         for pr in self.projectiles:
             center = (int(pr["x"] - ox), int(pr["y"] - oy))
+            if not (-pr["r"] < center[0] < VIEW_W+pr["r"] and -pr["r"] < center[1] < VIEW_H+pr["r"]):
+                continue
             if pr.get("style") == "wave":
                 x, y = center
                 side = 1 if pr["vx"] > 0 else -1
@@ -506,12 +520,19 @@ class Game:
                 pygame.draw.circle(surf, pr["color"], center, pr["r"])
                 pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
-            e.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
-        if self.player is not None:
-            self.player.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
+            if pixel and e.kind in ("wick", "bulwark"):
+                e.draw(surf, self.cam, t, pixel=True)
+            else:
+                e.draw(surf, self.cam, t)
+        self.player.draw(surf, self.cam, t, pixel=pixel)
         self.fx.draw(surf)
-        hud.draw_hud(surf, self, self.fonts)
-        t = pygame.time.get_ticks() / 1000.0
+        if pixel:
+            native = self._pixel_world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles)
+            pygame.transform.scale(surf, SIZE, self._pixel_actors)
+            native.blit(self._pixel_actors, (0, 0))
+            pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
+            surf = output
+        hud.draw_hud(surf, self, self.fonts, pixel=pixel)
         if self.state == "pause":
             dark = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
             dark.fill((8, 6, 12, 170))
@@ -700,6 +721,26 @@ def main():
 
 
 def run_test():
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    previous_save = savegame.SAVE_PATH
+    previous_dir = os.getcwd()
+    with TemporaryDirectory(prefix="emberfall-test-") as tmp:
+        try:
+            os.chdir(tmp)
+            savegame.SAVE_PATH = Path(tmp) / "savegame.json"
+            return _run_test()
+        finally:
+            if pygame.mixer.get_init():
+                pygame.mixer.music.stop()
+                pygame.mixer.stop()
+            pygame.quit()
+            savegame.SAVE_PATH = previous_save
+            os.chdir(previous_dir)
+
+
+def _run_test():
     """Headless scripted playthrough: exercises movement, combat, weapons,
 enemies, boss, damage, death/respawn and save/load. Prints PASS/FAIL."""
     os.environ["SDL_VIDEODRIVER"] = "dummy"
