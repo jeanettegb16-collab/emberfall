@@ -268,6 +268,11 @@ class Game:
                 self.boss_active = True
                 self.audio.sfx("roar")
                 self.fx.shake(8, .6)
+            if (self.boss_active and self.boss is not None and self.boss.state != "dying"
+                    and p.x < ARENA_START - 115):
+                self.boss._clear_shots(self)
+                self.boss = Boss(BOSS_X, GROUND_Y)
+                self.boss_active = False
             # enemies
             for e in list(self.enemies):
                 e.update(dt, p, self)
@@ -305,6 +310,7 @@ class Game:
             self.player.y += self.player.vy * dt
             self.fx.update(dt, self.cam.x)
             if self.die_t <= 0:
+                self.deaths += 1
                 self.state = "gameover"
         elif self.state == "victory_seq":
             sdt = dt * .35          # slow-mo presentation
@@ -490,8 +496,15 @@ class Game:
         ox, oy = self.cam.offset()
         for pr in self.projectiles:
             center = (int(pr["x"] - ox), int(pr["y"] - oy))
-            pygame.draw.circle(surf, pr["color"], center, pr["r"])
-            pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
+            if pr.get("style") == "wave":
+                x, y = center
+                side = 1 if pr["vx"] > 0 else -1
+                r = pr["r"]
+                pygame.draw.polygon(surf, pr["color"], ((x-side*r,y+r),(x+side*r,y+r),(x+side*5,y-r)))
+                pygame.draw.line(surf, (255, 240, 198), (x-r,y+r-2), (x+r,y+r-2), 2)
+            else:
+                pygame.draw.circle(surf, pr["color"], center, pr["r"])
+                pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
             e.draw(surf, self.cam, pygame.time.get_ticks() / 1000.0)
         if self.player is not None:
@@ -791,6 +804,8 @@ enemies, boss, damage, death/respawn and save/load. Prints PASS/FAIL."""
         game.boss_active = True
         game.player.x = BOSS_X - 100.0
         game.boss.hp = 1
+        game.boss.state = "recover"
+        game.boss.invuln_t = 0
         import combat as ct
         hb = pygame.Rect(int(game.boss.x - 60), int(game.boss.y - 100), 120, 100)
         game.player.atk = dict(data=dict(dmg=50, box=(120, 100), kb=(0, -100), stun=.3),

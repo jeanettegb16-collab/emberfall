@@ -211,6 +211,16 @@ class Level:
             pygame.draw.rect(surf, (120 + glow, 40, 10), s)
             pygame.draw.rect(surf, (255, 120 + glow, 40), (s.x, s.y, s.w, 4))
 
+        # The sill marks the encounter boundary without obstructing retreat.
+        sx = int(ARENA_START - ox)
+        if -36 < sx < VIEW_W + 36:
+            floor = int(640 - oy)
+            for side in (-1, 1):
+                x = sx + side * 20
+                pygame.draw.rect(surf, (91, 64, 64), (x - 3, floor - 74, 6, 74))
+                pygame.draw.circle(surf, (252, 160, 87), (x, floor - 74), 4)
+            pygame.draw.line(surf, (194, 122, 90), (sx - 24, floor - 3), (sx + 24, floor - 3), 3)
+
         # solids
         for s in self.solids:
             if not s.colliderect(view):

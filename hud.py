@@ -58,6 +58,12 @@ def draw_hud(surf, g, fonts):
         surf.blit(fonts.m.render(b.def_["name"], True, (255, 170, 90)),
                   (VIEW_W // 2 - fonts.m.size(b.def_["name"])[0] // 2, VIEW_H - 64))
         bar(surf, x, VIEW_H - 48, bw, 14, b.hp / b.max_hp, (255, 90, 50))
+        for fraction in (.33, .66):
+            tick_x = x + round(bw * fraction)
+            pygame.draw.line(surf, (238, 174, 146), (tick_x, VIEW_H - 47), (tick_x, VIEW_H - 35))
+        if b.state == "recover":
+            text = fonts.s.render("CORE EXPOSED", True, (255, 235, 160))
+            surf.blit(text, (VIEW_W // 2 - text.get_width() // 2, VIEW_H - 85))
     # contextual prompts
     for prompt in g.prompts:
         wdt = fonts.m.size(prompt)[0]

@@ -5,7 +5,7 @@ hitstun, dying.
 import math
 import random
 import pygame
-from data import ENEMIES, BOSS, GRAVITY
+from data import ENEMIES, BOSS, GRAVITY, ARENA_START, ARENA_RIGHT
 import combat
 
 _uid = [0]
@@ -225,173 +225,145 @@ class Enemy:
             pygame.draw.rect(s, (255, 240, 250), (x + (3 if self.facing > 0 else -9), y + self.hh - 66, 7, 2))
 
 class Boss(Enemy):
+    # Each phase opens with a known move, then combines established tells.
+    PATTERNS = (("slam", "sweep"), ("charge", "sweep", "volley", "slam"),
+                ("ring", "charge", "slam", "volley", "sweep"))
+    # windup, active, recovery, preferred distance
+    MOVES = {"slam": (.72, .19, 1.20, 143), "sweep": (.59, .20, 1.05, 146),
+             "charge": (.82, .49, 1.55, 260), "volley": (.71, .16, 1.22, 205),
+             "ring": (.79, .18, 1.26, 145)}
+    CUES = {"slam": (255, 178, 99), "sweep": (255, 231, 153),
+            "charge": (255, 116, 90), "volley": (242, 161, 229), "ring": (199, 151, 255)}
+    SOUNDS = {"slam": "tell_bulwark", "sweep": "tell_ashling", "charge": "tell_dash",
+              "volley": "tell_wick", "ring": "tell_burst"}
+    CHARGE_SPEED = 590
+
     def __init__(self, x, y):
-        super().__init__("herald", x, y)   # reuse core fields
+        super().__init__("herald", x, y)
         self.def_ = dict(BOSS)
         self.kind = "boss"
         self.hw, self.hh = BOSS["w"] // 2, BOSS["h"]
         self.hp = self.max_hp = BOSS["hp"]
-        self.base_dmg = 1.6
-        self.state = "intro"
-        self.t = 1.4
-        self.phase = 1
+        self.state, self.t = "intro", 1.4
+        self.phase, self.pattern_idx = 1, 0
         self.attack_name = None
-        self.charge_vx = 0
-        self.spawned = False
+        self.invuln_t = self.t
 
     @property
-    def phase_mult(self):
-        return {1: 1.0, 2: .85, 3: .7}[self.phase]
+    def damage_window(self):
+        if self.state in ("intro", "phase", "dying"):
+            return 0
+        return 1.85 if self.state == "recover" else .30
+
+    def _clear_shots(self, game):
+        game.projectiles[:] = [pr for pr in game.projectiles if pr["src"] is not self]
+
+    def _bolt(self, game, x, y, vx, vy, dmg, r, life, kind=None):
+        game.projectiles.append(dict(x=x, y=y, vx=vx, vy=vy, dmg=dmg, r=r,
+                                     color=self.CUES[self.attack_name], life=life, src=self,
+                                     style=kind))
+
+    def attack_box(self):
+        if self.attack_name == "slam":
+            return pygame.Rect(int(self.x - 82), int(self.y - 32), 164, 32)
+        if self.attack_name == "sweep":
+            left = self.x - 18 if self.facing > 0 else self.x - 151
+            return pygame.Rect(int(left), int(self.y - 78), 169, 78)
+        if self.attack_name == "charge":
+            return self.rect()
+        return None
+
+    def _release(self, game):
+        a = self.attack_name
+        x, y, f = self.x, self.y, self.facing
+        if a == "slam":
+            for side in (-1, 1):
+                self._bolt(game, x + side * 64, y - 13, side * 300, 0, 12, 13, 1.18, "wave")
+            game.audio.sfx("heavy_hit")
+            game.fx.shake(5, .22)
+        elif a == "volley":
+            for vy in (-85, 0, 85):
+                self._bolt(game, x + f * 48, y - 46, f * 275, vy, 11, 9, 1.2)
+            game.audio.sfx("bolt")
+        elif a == "ring":
+            # Even angles leave a consistent high escape lane near the core.
+            for i in range(8):
+                angle = (i + .5) * math.tau / 8
+                self._bolt(game, x, y - 62, math.cos(angle) * 230,
+                           math.sin(angle) * 230, 10, 8, .95)
+            game.audio.sfx("boom")
+        elif a == "sweep":
+            game.audio.sfx("heavy_hit")
+        elif a == "charge":
+            self.vx = self.facing * self.CHARGE_SPEED
+            game.audio.sfx("roar")
 
     def update(self, dt, p, game):
         if self.state == "dying":
+            self._clear_shots(game)
             self.death_t -= dt
             self.vy = min(900, self.vy + GRAVITY * dt)
-            self.x += self.vx * dt
             self.y += self.vy * dt
-            if random.random() < .3:
-                game.fx.burst(self.x, self.y - 60, (255, 120, 40), 4, 200, 5, .5)
             return
-        # phase transitions
         frac = self.hp / self.max_hp
-        new_phase = 1 if frac > .66 else (2 if frac > .33 else 3)
+        new_phase = 3 if frac <= .33 else 2 if frac <= .66 else 1
         if new_phase != self.phase:
-            self.phase = new_phase
-            self.state = "phase"
-            self.t = 1.2
-            self.invuln_t = 1.2
-            self.vx = self.vy = self.hitstun = 0.0
+            self.phase, self.pattern_idx = new_phase, 0
+            self.state, self.t = "phase", 1.2
+            self.invuln_t = self.t
+            self.vx = self.vy = 0
             self.attack_name = None
             self.hit_set.clear()
+            self._clear_shots(game)
             game.audio.sfx("roar")
-            game.fx.shake(10, .5)
-            game.fx.burst(self.x, self.y - 60, (255, 140, 40), 30, 400, 6, .8)
-        if getattr(self, "invuln_t", 0) > 0:
-            self.invuln_t -= dt
-        if self.state == "hitstun" and self.hitstun <= 0:
-            self.state = "idle"
-            self.cd = .4
-        dist = abs(p.x - self.x)
-        if self.hitstun > 0 and self.state != "charge":
-            self.hitstun -= dt
-            self.vx *= .9
-        elif self.state in ("intro", "phase"):
-            self.t -= dt
+            game.fx.shake(5, .28)
+            game.fx.burst(self.x, self.y - 60, (255, 140, 40), 20, 290, 5, .6)
+        self.t -= dt
+        self.vx = 0
+        if self.state in ("intro", "phase"):
+            self.invuln_t = max(0, self.t)
             if self.t <= 0:
-                self.state = "idle"
-                self.cd = .5
-        elif self.state == "idle":
-            self.cd -= dt
-            self.facing = 1 if p.x > self.x else -1
-            if self.cd <= 0:
-                self._pick_attack(p, game)
-        elif self.state == "chase":
-            self.facing = 1 if p.x > self.x else -1
-            self.vx = self.facing * self.def_["speed"]
-            if dist < 130:
-                self._pick_attack(p, game)
-        elif self.state == "telegraph":
-            self.t -= dt
-            self.vx *= .85
-            if self.attack_name == "charge":
-                pass
-            if self.t <= 0:
-                self.state = "attack"
-                a = self.attack_name
-                if a == "slam":
-                    self.t = .25
-                    game.audio.sfx("heavy_hit")
-                    game.fx.shake(12, .35)
-                    for dx in (-1, 1):
-                        game.projectiles.append(dict(x=self.x + dx * 40, y=self.y - 14,
-                                                     vx=dx * 280, vy=0, dmg=12, r=16,
-                                                     color=(255, 140, 50), life=1.1, src=self))
-                elif a == "charge":
-                    self.t = .9
-                    self.charge_vx = self.facing * 780
-                    game.audio.sfx("roar")
-                    game.fx.shake(6, .3)
-                else:
-                    self.t = self.def_["dmg"] and .3
-        elif self.state == "attack":
-            self.t -= dt
-            a = self.attack_name
-            if a == "slam":
-                box = pygame.Rect(int(self.x - 120), int(self.y - 110), 240, 110)
-                if p not in self.hit_set and combat.enemy_hit_player(game, self, 16, box):
-                    self.hit_set.add(p)
-            elif a == "sweep":
-                left = self.x - 20 if self.facing > 0 else self.x - 160
-                box = pygame.Rect(int(left), int(self.y - 100), 180, 100)
-                if p not in self.hit_set and combat.enemy_hit_player(game, self, 14, box):
-                    self.hit_set.add(p)
-            elif a == "volley":
-                if not self.bolt_fired:
-                    self.bolt_fired = True
-                    for i in range(5):
-                        game.projectiles.append(dict(x=self.x + self.facing * 30, y=self.y - 80,
-                                                     vx=self.facing * (240 + i * 60), vy=-60 - i * 30,
-                                                     dmg=10, r=9, color=(255, 120, 40), life=2.0, src=self))
-                    game.audio.sfx("bolt")
-            elif a == "charge":
-                if self.charge_vx != 0:
-                    self.vx = self.charge_vx
-                box = self.rect()
-                if p not in self.hit_set and combat.enemy_hit_player(game, self, 20, box):
-                    self.hit_set.add(p)
-            elif a == "ring":
-                if not self.bolt_fired:
-                    self.bolt_fired = True
-                    for i in range(12):
-                        ang = i / 12 * 6.283
-                        game.projectiles.append(dict(x=self.x, y=self.y - 60,
-                                                     vx=math.cos(ang) * 300, vy=math.sin(ang) * 300,
-                                                     dmg=9, r=8, color=(255, 170, 60), life=1.6, src=self))
-                    game.audio.sfx("boom")
-            if self.t <= 0:
-                self.state = "recover"
-                self.t = .5 * self.phase_mult
-        elif self.state == "recover":
-            self.t -= dt
-            self.vx *= .85
-            if self.t <= 0:
-                self.state = "chase" if dist > 130 else "idle"
-                self.cd = random.uniform(.4, .9) * self.phase_mult
-        # gravity + move; charge ends on wall impact or timeout
-        if self.attack_name == "charge" and self.state == "attack":
-            self.vy = 0
-        else:
-            self.vy = min(1400, self.vy + GRAVITY * dt)
-        self.on_ground, _ = game.level.move_entity(self, dt)
-        if self.state == "attack" and self.attack_name == "charge" \
-                and (self.t <= 0 or self.vx == 0):
-            self.state = "recover"
-            self.t = .6
-            game.fx.shake(8, .3)
+                self.state, self.t = "approach", .18
+        elif self.state == "approach" and self.t <= 0:
+            pattern = self.PATTERNS[self.phase - 1]
+            a = pattern[self.pattern_idx % len(pattern)]
+            dx = p.x - self.x
+            self.facing = 1 if dx >= 0 else -1
+            if abs(dx) > self.MOVES[a][3]:
+                self.vx = self.facing * self.def_["speed"]
+            else:
+                self.attack_name = a
+                self.pattern_idx += 1
+                self.state, self.t = "telegraph", self.MOVES[a][0]
+                self.hit_set.clear()
+                game.audio.sfx(self.SOUNDS[a])
+        elif self.state == "telegraph" and self.t <= 0:
+            self.state, self.t = "attack", self.MOVES[self.attack_name][1]
+            self._release(game)
+        elif self.state == "attack" and self.attack_name == "charge":
+            self.vx = self.facing * self.CHARGE_SPEED
+        elif self.state == "recover" and self.t <= 0:
+            self.state, self.t = "approach", .18
+            self.attack_name = None
 
-    def _pick_attack(self, p, game):
-        opts = {1: ["slam", "sweep", "summon"],
-                2: ["slam", "sweep", "volley", "charge"],
-                3: ["slam", "sweep", "volley", "charge", "ring"]}[self.phase]
-        a = random.choice(opts)
-        if a == "summon":
-            if not self.spawned:
-                self.spawned = True
-                for dx in (-160, 160):
-                    game.spawn_enemy("ashling", self.x + dx)
-                self.state = "recover"
-                self.t = .8
-                game.audio.sfx("roar")
-                return
-            a = random.choice([o for o in opts if o != "summon"])
-        self.attack_name = a
-        self.bolt_fired = False
-        self.hit_set = set()
-        tele = {"slam": .6, "sweep": .45, "volley": .7, "charge": .8, "ring": .6}[a] * self.phase_mult
-        self.state = "telegraph"
-        self.t = tele
-        if a == "charge":
-            game.fx.shake(4, .3)
+        self.vy = min(1400, self.vy + GRAVITY * dt)
+        self.on_ground, _ = game.level.move_entity(self, dt)
+        # Keep the Warden inside the sill while allowing the player to retreat.
+        clamped = max(ARENA_START + self.hw, min(ARENA_RIGHT - self.hw, self.x))
+        at_wall = self.vx == 0 or clamped != self.x
+        self.x = clamped
+        if self.state == "attack":
+            box = self.attack_box()
+            dmg = {"slam": 14, "sweep": 14, "charge": 18}.get(self.attack_name)
+            if box is not None and p not in self.hit_set:
+                if combat.enemy_hit_player(game, self, dmg, box):
+                    self.hit_set.add(p)
+            if self.t <= 0 or (self.attack_name == "charge" and at_wall):
+                self.state, self.t = "recover", self.MOVES[self.attack_name][2]
+                self.vx = 0
+                if self.attack_name == "charge" and at_wall:
+                    game.audio.sfx("heavy_hit")
+                    game.fx.shake(5, .22)
 
     def draw(self, surf, cam, time):
         ox, oy = cam.offset()
@@ -400,8 +372,12 @@ class Boss(Enemy):
         f = self.facing
         tele = self.state == "telegraph"
         core = {1: (255, 140, 40), 2: (255, 90, 60), 3: (255, 60, 120)}[self.phase]
-        if tele and int(time * 16) % 2 == 0:
-            core = (255, 240, 180)
+        if tele:
+            core = self.CUES[self.attack_name]
+        elif self.state == "recover":
+            core = (255, 245, 174)
+        elif self.state in ("intro", "phase"):
+            core = (176, 168, 204)
         # legs
         pygame.draw.rect(surf, (70, 52, 58), (x - 34, y - 34, 24, 34))
         pygame.draw.rect(surf, (70, 52, 58), (x + 10, y - 34, 24, 34))
@@ -413,11 +389,43 @@ class Boss(Enemy):
         pygame.draw.circle(surf, core, (x, y - 88), r)
         pygame.draw.circle(surf, (255, 240, 200), (x, y - 88), r // 2)
         # arms
-        arm_y = y - 96 if self.state == "telegraph" and self.attack_name in ("slam", "sweep") else y - 70
+        arm_y = y - 70
+        if tele:
+            arm_y = y + {"slam": -135, "sweep": -91, "charge": -56,
+                         "volley": -109, "ring": -112}[self.attack_name]
         pygame.draw.rect(surf, (84, 58, 54), (x + f * 44 - 8, arm_y, 16, 46))
         pygame.draw.circle(surf, (120, 84, 70), (x + f * 44, arm_y + 52), 13)
         # head
         pygame.draw.rect(surf, (96, 66, 60), (x - 16, y - 128, 32, 20), border_radius=6)
         pygame.draw.rect(surf, core, (x + (4 if f > 0 else -12), y - 122, 9, 4))
-        if tele:
-            pygame.draw.circle(surf, (255, 220, 80, 255), (x, y - 60), int(50 + 10 * math.sin(time * 10)), 3)
+        if tele or self.state == "attack":
+            self._draw_tell(surf, ox, oy, x, y, core)
+        elif self.state == "recover":
+            pygame.draw.arc(surf, core, (x - 26, y - 112, 52, 48), .3, 5.6, 3)
+
+    def _draw_tell(self, surf, ox, oy, x, y, color):
+        a, f = self.attack_name, self.facing
+        box = self.attack_box()
+        if a == "slam":
+            pygame.draw.line(surf, color, (x - 108, y - 5), (x + 108, y - 5), 3)
+            for side in (-1, 1):
+                tip = x + side * 109
+                pygame.draw.lines(surf, color, False, ((tip-side*9,y-12),(tip,y-5),(tip-side*9,y)), 2)
+        elif a == "sweep":
+            pygame.draw.rect(surf, color, box.move(-int(ox), -int(oy)), 2, border_radius=6)
+        elif a == "charge" and self.state == "telegraph":
+            end = max(ARENA_START, min(ARENA_RIGHT, self.x + f * 290)) - int(ox)
+            pygame.draw.line(surf, color, (x, y - 8), (end, y - 8), 3)
+            for pos in range(35, int(abs(end - x)), 38):
+                tip = x + f * pos
+                pygame.draw.lines(surf, color, False, ((tip-f*9,y-16),(tip,y-8),(tip-f*9,y)), 2)
+        elif a == "charge":
+            pygame.draw.rect(surf, color, box.move(-int(ox), -int(oy)), 2)
+        elif a == "volley":
+            for offset in (-21, 0, 21):
+                pygame.draw.line(surf, color, (x + f*48, y-46), (x + f*125, y-46+offset), 2)
+        elif a == "ring":
+            pygame.draw.circle(surf, color, (x, y-62), 63, 2)
+            for i in range(8):
+                angle = (i + .5) * math.tau / 8
+                pygame.draw.circle(surf, color, (int(x + 63*math.cos(angle)), int(y-62 + 63*math.sin(angle))), 4)

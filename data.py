@@ -146,3 +146,4 @@ RELIC_PICKUPS = [("rw", "swift", 2485, 445), ("rh", "heart", 3650, 440),
 
 BOSS_X = 5370
 ARENA_START = BOSS_X - 500
+ARENA_RIGHT = 5910

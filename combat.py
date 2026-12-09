@@ -19,7 +19,7 @@ def resolve_player_hits(p, game):
     if game.boss is not None and game.boss_active and game.boss.state != "dying":
         targets.append(game.boss)
     for e in targets:
-        if e.uid in p.atk["hitset"] or e.state == "dying" or getattr(e, "invuln_t", 0) > 0:
+        if e.uid in p.atk["hitset"] or e.state == "dying" or getattr(e, "invuln_t", 0) > 0 or not getattr(e, "damage_window", 1):
             continue
         if hb.colliderect(e.rect()):
             p.atk["hitset"].add(e.uid)
@@ -27,7 +27,7 @@ def resolve_player_hits(p, game):
 
 
 def _apply_hit(p, e, game):
-    if e.state == "dying" or getattr(e, "invuln_t", 0) > 0:
+    if e.state == "dying" or getattr(e, "invuln_t", 0) > 0 or not getattr(e, "damage_window", 1):
         return
     d = p.atk["data"]
     wkey = p.atk["weapon"]
@@ -35,28 +35,31 @@ def _apply_hit(p, e, game):
     mult = p.dmg_mult()
     if armor and wkey != "hammer":          # hammer breaks armor
         mult *= (1 - armor)
-    dmg = max(1, int(e.base_dmg * d["dmg"] * mult))
+    window = getattr(e, "damage_window", 1)
+    dmg = max(1, int(e.base_dmg * d["dmg"] * mult * window))
     executed = False
-    if wkey == "blade" and d.get("finisher") and e.on_ground and not e.def_.get("elite"):
+    if wkey == "blade" and d.get("finisher") and e.on_ground and not e.def_.get("elite") and e.kind != "boss":
         dmg = int(dmg * 1.6)
         executed = True
         p.invuln = max(p.invuln, .35)       # execute i-frames
     e.hp -= dmg
     game.damage_dealt += dmg
     facing = 1 if e.x >= p.x else -1
-    e.vx = facing * d["kb"][0]
-    if d["kb"][1] < 0:
-        e.vy = min(e.vy, d["kb"][1])
-    stunned = d["stun"]
-    if wkey == "hammer" and armor:          # armor break stagger
-        stunned += .5
-    e.hitstun = max(e.hitstun, stunned)
-    if e.state not in ("dying",):
-        e.state = "hitstun"
-        e.t = 0
+    if e.kind != "boss":
+        e.vx = facing * d["kb"][0]
+        if d["kb"][1] < 0:
+            e.vy = min(e.vy, d["kb"][1])
+        stunned = d["stun"]
+        if wkey == "hammer" and armor:          # armor break stagger
+            stunned += .5
+        e.hitstun = max(e.hitstun, stunned)
+        if e.state not in ("dying",):
+            e.state = "hitstun"
+            e.t = 0
     hx, hy = p.x + facing * 30, e.y - e.hh * .6
     game.fx.sparks(hx, hy, e.def_["color"])
-    game.fx.damage_number(e.x, e.y - e.hh - 8, dmg, (255, 240, 200) if executed else (255, 255, 255), executed)
+    hit_color = (255, 235, 160) if window > 1 or executed else (154, 151, 163) if window < 1 else (255, 255, 255)
+    game.fx.damage_number(e.x, e.y - e.hh - 8, dmg, hit_color, executed)
     game.fx.shake(3 + d["dmg"] * .25, .15)
     game.audio.sfx("heavy_hit" if dmg >= 15 else "hit")
     p.combo += 1
