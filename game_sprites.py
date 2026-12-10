@@ -68,7 +68,7 @@ def knight_pose(p, time):
     if p.land_pose_t > 0:
         return 'land'
     if abs(p.vx) > 42:
-        return ('stride','plant','pass','lift')[int(p.walk_phase*1.25)%4]
+        return ('stride','plant','pass','lift')[int(p.walk_phase*4)%4]
     return 'breath' if int(time*2.2)%5 == 3 else 'idle'
 
 

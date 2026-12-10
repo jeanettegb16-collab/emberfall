@@ -16,7 +16,7 @@ from hud import Fonts, rank_badges
 from level import camera_shake, make_camera
 from main import Game, main as sdl_main
 import savegame
-from test_level_progression import run_route
+from test_level_progression import run_route, step
 
 
 class ReleaseCorrections(unittest.TestCase):
@@ -77,6 +77,67 @@ class ReleaseCorrections(unittest.TestCase):
             self.assertTrue(p.on_ground)
         self.assertFalse(p.dash_jump)
         self.assertAlmostEqual(p.y, 476.99)
+
+    def test_sprint_brakes_and_reverses_within_three_frames(self):
+        for keys in (set(), {'left'}):
+            with self.subTest(keys=keys):
+                self.game.new_game()
+                for _ in range(16):
+                    step(self.game, {'right'})
+                p = self.game.player
+                self.assertEqual(p.vx, 340)
+                start = p.x
+                for _ in range(3):
+                    step(self.game, keys)
+                self.assertLessEqual(p.x - start, 6)
+                if keys:
+                    self.assertLess(p.vx, 0)
+                    self.assertEqual(p.facing, -1)
+                else:
+                    self.assertEqual(p.vx, 0)
+
+    def test_air_steering_and_immediate_landing_brake(self):
+        self.game.new_game()
+        p = self.game.player
+        for _ in range(16):
+            step(self.game, {'right'})
+        for _ in range(10):
+            step(self.game, {'left', 'jump'})
+        self.assertFalse(p.on_ground)
+        self.assertLess(p.vx, 0)
+        for _ in range(75):
+            step(self.game, {'right', 'jump'})
+            if p.on_ground:
+                break
+        self.assertTrue(p.on_ground)
+        self.assertGreater(p.land_pose_t, 0)
+        start = p.x
+        for _ in range(3):
+            step(self.game, set())
+        self.assertEqual(p.vx, 0)
+        self.assertLessEqual(p.x - start, 6)
+
+    def test_distance_drives_steps_but_committed_attacks_do_not(self):
+        self.game.new_game()
+        p = self.game.player
+        start = p.x
+        for _ in range(12):
+            step(self.game, {'right'})
+        self.assertAlmostEqual(p.walk_phase, (p.x - start) / 46)
+        before = self.game.audio.sfx.call_args_list.count(unittest.mock.call('step'))
+        self.assertGreater(before, 0)
+        step(self.game, {'right', 'w2', 'heavy'})
+        self.assertEqual(p.vx, 0)
+        top_speed = 0
+        recovery = []
+        while p.atk:
+            step(self.game, set())
+            top_speed = max(top_speed, p.vx)
+            if p.atk and p.atk['phase'] == 'recovery':
+                recovery.append(p.vx)
+        self.assertEqual(top_speed, 430)
+        self.assertEqual(recovery[-1], 0)
+        self.assertEqual(self.game.audio.sfx.call_args_list.count(unittest.mock.call('step')), before)
 
     # ------------------------------------------------------------ camera ---
     def test_continue_at_the_furnace_opens_with_the_camera_on_the_player(self):
@@ -196,12 +257,13 @@ class ReleaseCorrections(unittest.TestCase):
     def test_earned_sparks_buy_a_forge_upgrade_and_survive_continue(self):
         run_route(self.game, upper=True)
         sparks = self.game.player.sparks
+        upgraded_max = self.game.player.max_hp + 20
         self.game.handle_key('esc', True)
         self.game.handle_key('down', True)
         self.game.handle_key('confirm', True)
         self.assertIsInstance(self.game.sub, hud.ForgeScreen)
         self.game.handle_key('confirm', True)
-        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, 120))
+        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, upgraded_max))
         self.assertEqual(self.game.player.sparks, sparks - 150)
         self.game.handle_key('esc', True)
         for _ in range(4):
@@ -210,7 +272,7 @@ class ReleaseCorrections(unittest.TestCase):
         self.assertEqual(self.game.state, 'menu')
         self.game.handle_key('down', True)
         self.game.handle_key('confirm', True)
-        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, 120))
+        self.assertEqual((self.game.upgrades['vitality'], self.game.player.max_hp), (1, upgraded_max))
         self.assertEqual(self.game.player.sparks, sparks - 150)
 
     def test_forge_rank_badges_do_not_overlap(self):

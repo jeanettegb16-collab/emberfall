@@ -7,6 +7,16 @@ from data import WEAPONS, WEAPON_ORDER, GRAVITY, GROUND_Y
 import combat
 
 
+RUN_SPEED = 340
+GROUND_ACCEL, GROUND_BRAKE, GROUND_REVERSE = 6600, 8500, 8500
+AIR_ACCEL, AIR_BRAKE = 2400, 950
+STEP_LENGTH = 46  # world pixels between foot plants
+
+
+def approach(value, target, change):
+    return min(value + change, target) if value < target else max(value - change, target)
+
+
 class Player:
     def __init__(self, game):
         self.g = game
@@ -79,8 +89,8 @@ class Player:
         self.stamina -= d["cost"]
         self.atk = dict(weapon=self.wkey, kind=kind, stage=stage, air=air, phase="startup", t=0.0,
                         data=d, hitset=set())
-        if not air and kind == "light":
-            self.vx *= .3
+        if not air:
+            self.vx = 0.0
         return True
 
     def _cancel_to(self, inp, now):
@@ -141,11 +151,15 @@ class Player:
         if "jump" in inp.just_released and self.vy < -320:
             self.vy = -320                       # variable jump height
 
-        moving = False
+        intent = int("right" in inp.held) - int("left" in inp.held)
+        walking = False
         atk = self.atk
         if atk is not None:
             d = atk["data"]
             atk["t"] += dt
+            lunging = atk["phase"] == "active" and not atk["air"] and d.get("lunge", 0)
+            if not lunging and self.hurt_t <= 0:
+                self.vx = approach(self.vx, 0, (GROUND_BRAKE if self.on_ground else AIR_BRAKE) * dt)
             if atk["phase"] == "startup":
                 if self.wkey == "lance" and not atk["air"] and atk["t"] > d["startup"] * .5:
                     self.invuln = max(self.invuln, .12)   # lance thrust i-frames
@@ -154,8 +168,8 @@ class Player:
                     atk["t"] = 0.0
                     g.audio.sfx("swing_" + atk["weapon"])
             elif atk["phase"] == "active":
-                if d.get("lunge") and not atk["air"]:
-                    self.vx = self.facing * d["lunge"]
+                if lunging and self.hurt_t <= 0:
+                    self.vx = self.facing * lunging
                 combat.resolve_player_hits(self, g)
                 # weapon trail
                 tipx = self.x + self.facing * (20 + d["box"][0] * .7)
@@ -185,25 +199,20 @@ class Player:
                         if 'jump' not in inp.held:
                             self.vy = -320
             elif self.hurt_t <= 0:
-                left = "left" in inp.held
-                right = "right" in inp.held
-                if left != right:
-                    self.facing = 1 if right else -1
-                    moving = True
-                accel = 3000 if self.on_ground else 1700
-                maxrun = 340
-                if moving:
-                    self.vx += self.facing * accel * dt
-                    self.vx = max(-maxrun, min(maxrun, self.vx))
+                if self.on_ground:
+                    rate = GROUND_BRAKE if not intent else GROUND_REVERSE if self.vx * intent < 0 else GROUND_ACCEL
                 else:
-                    fr = 2600 if self.on_ground else 700
-                    if self.vx > 0:
-                        self.vx = max(0, self.vx - fr * dt)
-                    elif self.vx < 0:
-                        self.vx = min(0, self.vx + fr * dt)
+                    rate = AIR_ACCEL if intent else AIR_BRAKE
+                # A completed dash hands back ordinary movement immediately.
+                self.vx = approach(max(-RUN_SPEED, min(RUN_SPEED, self.vx)), intent * RUN_SPEED, rate * dt)
+                if intent and self.vx * intent > 0:
+                    self.facing = intent
+                walking = True
                 # dash
                 if inp.take("dash", .15, now) and not jumped and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
                     self.stamina -= self.dash_cost()
+                    self.facing = intent or self.facing
+                    walking = False
                     self.dash_t = .16
                     self.dash_cd = .45
                     self.dash_jump = False
@@ -223,16 +232,17 @@ class Player:
                     g.audio.sfx("switch")
                     w = WEAPONS[self.wkey]
                     g.fx.damage_number(self.x, self.y - self.hh - 20, w["name"], w["color"])
-                if inp.take("light", .18, now):
-                    self.start_attack("light")
-                elif inp.take("heavy", .18, now):
-                    self.start_attack("heavy")
+                strike = "light" if inp.take("light", .18, now) else "heavy" if inp.take("heavy", .18, now) else None
+                if strike and self.start_attack(strike):
+                    self.facing = intent or self.facing
+                    walking = False
         # stamina regen (not while dashing)
         if self.dash_t <= 0 and self.atk is None:
             self.stamina = min(self.max_stamina, self.stamina + self.stamina_regen() * dt)
 
         # integrate
         was_ground = self.on_ground
+        start_x = self.x
         self.vy = min(1400, self.vy + GRAVITY * dt) if self.dash_t <= 0 else self.vy
         self.on_ground, _ = g.level.move_entity(self, dt)
         if self.on_ground:
@@ -243,8 +253,12 @@ class Player:
                 g.audio.sfx("land")
                 g.fx.sparks(self.x, self.y, (150, 140, 160), 5)
         self._was_air = not self.on_ground
-        if abs(self.vx) > 30 and self.on_ground:
-            self.walk_phase += dt * 11
+        if walking and was_ground and self.on_ground:
+            old_phase = self.walk_phase
+            self.walk_phase += abs(self.x - start_x) / STEP_LENGTH
+            if int(self.walk_phase + .75) != int(old_phase + .75):
+                g.audio.sfx("step")
+            self.walk_phase %= 2
         # fell out of the world
         if self.y > 820:
             self.hp = 0
@@ -272,7 +286,7 @@ class Player:
                 strike_trail(surf,x,y,f,self.atk)
             place(surf, knight(pose, self.wkey, f), x, y)
             return
-        walk = math.sin(self.walk_phase) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
+        walk = math.sin(self.walk_phase * math.pi) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
         air = not self.on_ground
         # legs
         lc = (58, 52, 66)

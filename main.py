@@ -394,6 +394,7 @@ class Game:
         p.on_ground = False
         p._trail_on = False
         p.dash_jump = False
+        p.walk_phase = 0.0
         p.land_pose_t = p.hit_pose_t = 0.0
         p.death_visual_y = None
         self.level.respawn_heals()

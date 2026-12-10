@@ -68,6 +68,8 @@ class Audio:
         S["jump"] = _sound(_gen(.18, lambda t, p: math.sin(2 * math.pi * (240 + 320 * p) * t) * env(p, 2.5) * .3))
         S["djump"] = _sound(_gen(.2, lambda t, p: math.sin(2 * math.pi * (360 + 520 * p) * t) * env(p, 2.5) * .3))
         S["land"] = _sound(_gen(.1, lambda t, p: n2[int(t * SR) % SR] * env(p, 6) * .4))
+        S["step"] = _sound(_gen(.055, lambda t, p: env(p, 6) * (
+            .15 * math.sin(math.tau * 135 * t) + .10 * n2[int(t * SR) % SR])))
         S["dash"] = _sound(_gen(.2, lambda t, p: n1[int(t * SR) % SR] * math.sin(30 * t) * env(p, 3) * .5))
         S["hurt"] = _sound(_gen(.22, lambda t, p: (2 * ((t * 200) % 1) - 1) * env(p, 4) * .5
                                 + n2[int(t * SR) % SR] * env(p, 5) * .3))
