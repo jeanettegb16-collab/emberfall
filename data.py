@@ -7,7 +7,7 @@ file changes the game without touching engine code.
 
 VIEW_W, VIEW_H = 1280, 720
 GRAVITY = 2300.0
-WORLD_W, WORLD_H = 6000, 720
+WORLD_W, WORLD_H = 13200, 720
 GROUND_Y = 640
 
 # ---------------------------------------------------------------- weapons ---
@@ -90,7 +90,7 @@ RELICS = {
 # ------------------------------------------------------------------- level --
 # Horizontal scene bands and world-space wayfinding markers.
 AREAS = [(0, "Ashen Gate"), (1390, "Foundry Ruins"),
-         (2990, "Ember Spire"), (4480, "Furnace")]
+         (2990, "Ember Spire"), (4480, "Furnace Approach")]
 SIGNPOSTS = [
     (120, 640, "A / D  Move   |   W / Space  Jump   |   S  Crouch / drop"),
     (410, 640, "LMB  Light   |   Ctrl + LMB  Heavy   |   RMB  Guard"),
@@ -101,16 +101,19 @@ SIGNPOSTS = [
     (1790, 640, "2  Gearhammer breaks armor   |   1  Cinder Blade   |   3  Twin Sparks"),
     (2930, 640, "Esc > The Forge: spend sparks on permanent upgrades"),
     (3195, 640, "Use the cover, or climb to cross above the lane"),
-    (4620, 640, "Furnace ahead: rest now, then punish the Warden when its core opens"),
+    (11820, 640, "Furnace ahead: rest now, then punish the Warden when its core opens"),
 ]
 # Height changes and cover matter more than total route length.
 SOLIDS = [
     (-40, 320, 40, 400),                     # world boundary behind the gate
-    (0, 640, 1040, 80), (1040, 691, 245, 29), (1285, 640, 3585, 80),
-    (4870, 640, 1130, 80),                    # walk-in arena floor
+    (0, 640, 1040, 80), (1040, 691, 245, 29), (1285, 640, 5305, 80),
+    (6590, 687, 280, 33), (6870, 640, 4410, 80), (11280, 640, 1920, 80),
+    (4970, 555, 82, 85), (5310, 580, 74, 60), # pump banks
+    (6190, 524, 80, 116), (6440, 554, 92, 86), # lift climb
+    (8770, 571, 112, 69),                    # upper inspection stair
     (1840, 582, 92, 58),                        # lower works: cover block
     (3240, 568, 92, 72),                       # spire: breaks the Wick lane
-    (5910, 315, 90, 325),                     # final wall, not an entry obstacle
+    (13110, 315, 90, 325),                     # final wall, not an entry obstacle
 ]
 ONEWAYS = [
     (1095, 589, 128, 14),                      # first jump; safe basin below
@@ -118,13 +121,19 @@ ONEWAYS = [
     (1915, 477, 625, 14),                      # foundry Wick's catwalk
     (2590, 545, 146, 14),                      # descent to cooling shrine
     (3100, 556, 112, 14), (3280, 484, 165, 14),
-    (3510, 472, 208, 14), (3775, 533, 155, 14), # spire flank/escape drop
+    (3510, 472, 208, 14), (3775, 533, 155, 14),
+    (6030, 574, 132, 14), (6235, 462, 145, 14), (6470, 416, 195, 14),
+    (6710, 480, 172, 14), (6970, 539, 174, 14),
+    (8690, 551, 100, 14), (8870, 490, 154, 14), (9080, 442, 186, 14),
+    (9325, 503, 175, 14), (9545, 554, 224, 14),
+    (10420, 529, 104, 14), (10820, 502, 110, 14),
 ]
-SPIKES = [(3490, 624, 108, 16)]
+SPIKES = [(3490, 624, 108, 16), (6656, 671, 155, 16), (9610, 624, 117, 16)]
 LAVA = []                                      # greybox: no mandatory lethal gaps
 
 CHECKPOINTS = [dict(id="gate", x=240, y=640), dict(id="shrine", x=2820, y=640),
-               dict(id="furnace", x=4630, y=640)]
+               dict(id="pumps", x=4660, y=640), dict(id="gallery", x=8460, y=640),
+               dict(id="furnace", x=11830, y=640)]
 LEGACY_CHECKPOINTS = ("gate", "gate", "shrine", "shrine", "furnace", "furnace")
 
 # kind, x, feet y, optional unique reward id (amount)
@@ -146,11 +155,30 @@ COINS = [
     ("c15", 2868, 610, 18), ("c16", 3170, 526, 8), ("c17", 3430, 610, 8),
     ("c18", 3630, 440, 10), ("c19", 3960, 610, 10),
     ("c20", 4370, 610, 10), ("c21", 4770, 610, 10),
+    ("pump_stock", 5415, 610, 15), ("lift_high", 6530, 390, 26),
+    ("lift_crossing", 6750, 454, 14), ("manifold_supply", 7190, 608, 16),
+    ("inspection_cache", 9170, 415, 40), ("inspection_exit", 9500, 476, 16),
+    ("seal_stock", 11380, 610, 26), ("furnace_supply", 11980, 610, 10),
 ]
-HEALS = [("h1", 2010, 610), ("h2", 3850, 502), ("h3", 4470, 610)]
+HEALS = [("h1", 2010, 610), ("h2", 3850, 502), ("h3", 4470, 610), ("h4", 7190, 610), ("h5", 9150, 410), ("h6", 11380, 610)]
 RELIC_PICKUPS = [("rw", "swift", 2485, 445), ("rh", "heart", 3650, 440),
                  ("rwa", "ward", 4260, 610)]
 
-BOSS_X = 5370
+BOSS_X = 12570
 ARENA_START = BOSS_X - 500
-ARENA_RIGHT = 5910
+ARENA_RIGHT = 13110
+
+
+# ID, left, right, public room name. Positions are in world coordinates.
+ROOMS = (
+    ("entrance", 0, 1390, "Ashen Gate"), ("foundry", 1390, 2990, "Foundry Ruins"),
+    ("spire", 2990, 4480, "Ember Spire"), ("pumps", 4480, 5940, "Condensate Works"),
+    ("lift", 5940, 7140, "Broken Lift Shaft"), ("manifold", 7140, 8390, "Manifold Defense"),
+    ("gallery", 8390, 9950, "Inspection Gallery"), ("press", 9950, 11280, "Press Hall"),
+    ("seal", 11280, 12070, "Cooling Lock"), ("warden", 12070, WORLD_W, "Furnace"),
+)
+# Encounter room, bulkhead x, and ground-roster homes. Entry stays open for retreat.
+ENCOUNTERS = (
+    ("manifold", 8330, (("ashling", 7500), ("skitter", 7780), ("wick", 8140))),
+    ("press", 11215, (("skitter", 10190), ("bulwark", 10575), ("herald", 11030))),
+)

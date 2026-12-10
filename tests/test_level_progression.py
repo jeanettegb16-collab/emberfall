@@ -10,7 +10,7 @@ os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
 os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 import pygame
 
-from data import ARENA_START, UPGRADES
+from data import ARENA_START, ENCOUNTERS, UPGRADES
 from hud import Fonts
 from main import Game
 import savegame
@@ -32,11 +32,14 @@ def run_route(game, upper, observe=lambda g: None, fight_lower=True):
     jumps += ([(1430, 27), (1637, 28), (1840, 29), (2518, 10),
                (3040, 28), (3200, 28), (3420, 27), (3720, 10)] if upper else
               [(1785, 26), (3170, 24), (3380, 33)])
+    jumps += [(4870, 33), (5230, 31), (6060, 27), (6300, 28), (6520, 28),
+              (6730, 25), (8640, 24), (8840, 27), (9040, 29), (9490, 32)]
     end = 0
     hunt = not upper and fight_lower
     visited_basin = False
     shrine_sparks = None
-    for frame in range(2400):
+    stuck = 0
+    for frame in range(6300):
         keys = {'right'}
         if jumps and p.x >= jumps[0][0]:
             _, duration = jumps.pop(0)
@@ -54,6 +57,29 @@ def run_route(game, upper, observe=lambda g: None, fight_lower=True):
                     keys.add('heavy')
                 if p.wkey != 'hammer':
                     keys.add('w1')
+        encounter = next((key for key, gate, _ in ENCOUNTERS
+                          if gate - 950 < p.x < gate and not game.level.bulkheads[key]['cleared']), None)
+        if encounter:
+            targets = [e for e in game.enemies if getattr(e, 'gate_room', None) == encounter and e.state != 'dying']
+            if targets:
+                e = min(targets, key=lambda e: abs(e.x - p.x))
+                dx = e.x - p.x
+                keys = set()
+                if abs(dx) > 71 or p.facing * dx < 0:
+                    keys.add('right' if dx >= 0 else 'left')
+                if abs(dx) < 98 and frame % 5 == 0 and p.on_ground:
+                    keys.add('heavy')
+                if p.wkey != 'hammer':
+                    keys.add('w1')
+        if ('right' in keys or 'left' in keys) and p.on_ground and abs(p.vx) < 1 and not p.atk:
+            stuck += 1
+            if stuck > 5 and 'jump' not in game.inp.held:
+                end = frame + 28
+                stuck = 0
+        else:
+            stuck = 0
+        if frame < end and (not encounter or abs(p.vx) < 1 and p.on_ground):
+            keys.add('jump')
         if p.on_ground and any(abs(p.x - c['x']) < 34 for c in game.level.checkpoints):
             keys.add('interact')
         step(game, keys)
@@ -82,7 +108,7 @@ class LevelProgression(unittest.TestCase):
         basin, sparks = run_route(self.game, upper)
         self.assertEqual(self.game.state, 'play')
         self.assertGreater(self.game.player.x, ARENA_START)
-        self.assertEqual(self.game.checkpoint_idx, 2)
+        self.assertEqual(self.game.level.checkpoints[self.game.checkpoint_idx]["id"], "furnace")
         self.assertGreaterEqual(sparks, min(u['cost'][0] for u in UPGRADES))
         self.assertEqual(basin, not upper)
         self.assertEqual('swift' in self.game.relics, upper)
@@ -99,7 +125,39 @@ class LevelProgression(unittest.TestCase):
         run_route(self.game, False, fight_lower=False)
         self.assertTrue(self.game.boss_active)
         self.assertFalse(self.game.claimed_rewards)
-        self.assertEqual(self.game.damage_dealt, 0)
+        self.assertGreater(self.game.damage_dealt, 0)  # mandatory rooms, not the optional cache
+
+    def test_bulkhead_requires_every_enemy_and_survives_save_and_retry(self):
+        self.game.new_game()
+        key, x, roster = ENCOUNTERS[0]
+        gate = self.game.level.bulkheads[key]
+        p = self.game.player
+        p.x = x - 80
+        for _ in range(30):
+            step(self.game, {'right'})
+        self.assertLess(p.x, x - 13)
+        self.assertEqual(gate['open'], 0)
+        targets = [e for e in self.game.enemies if getattr(e, 'gate_room', None) == key]
+        targets[0].y = 770
+        self.game.update_bulkheads(1 / 60)
+        self.assertEqual(targets[0].x, roster[0][1])
+        self.assertEqual(targets[0].y, 640)
+        for e in targets[:-1]:
+            e.state = 'dying'
+        self.game.update_bulkheads(1 / 60)
+        self.assertFalse(gate['cleared'])
+        self.game.respawn()
+        self.assertEqual(sum(getattr(e, 'gate_room', None) == key for e in self.game.enemies), len(roster))
+        for e in self.game.enemies:
+            if getattr(e, 'gate_room', None) == key:
+                e.state = 'dying'
+        self.game.update_bulkheads(1.0)
+        self.assertEqual(gate['open'], 1)
+        self.assertTrue(self.game.save_now())
+        self.game.load_game(savegame.load())
+        self.assertEqual(self.game.level.bulkheads[key]['open'], 1)
+        self.assertFalse(any(getattr(e, 'gate_room', None) == key for e in self.game.enemies))
+        self.assertEqual(self.game.level.bulkheads[ENCOUNTERS[1][0]]['open'], 0)
 
     def test_legacy_save_checkpoints_restore_on_safe_ground(self):
         expected = ('gate', 'gate', 'shrine', 'shrine', 'furnace', 'furnace')

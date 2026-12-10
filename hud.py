@@ -80,7 +80,7 @@ def draw_hud(surf, g, fonts, pixel=False):
             text = fonts.s.render("CORE EXPOSED", True, (255, 235, 160))
             surf.blit(text, (VIEW_W // 2 - text.get_width() // 2, VIEW_H - 85))
     if g.state == "play":
-        area = next((name for start, name in reversed(AREAS) if p.x >= start), AREAS[0][1])
+        area = g.level.room_at(p.x)[3]
         title = fonts.s.render(area, True, (223, 207, 182))
         area_rect = title.get_rect(midtop=(VIEW_W // 2, 22))
         if pixel:

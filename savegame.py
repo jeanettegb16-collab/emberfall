@@ -45,7 +45,7 @@ def _dict(v):
 
 _TYPES = {"sparks": _int, "hp": _int, "sparks_earned": _int, "deaths": _int,
           "checkpoint": _int, "checkpoint_id": _str, "boss_dead": _bool,
-          "upgrades": _dict, "relics": _list, "encounter_rewards": _list,
+          "upgrades": _dict, "relics": _list, "encounter_rewards": _list, "cleared_rooms": _list,
           "taken": _list, "vol_music": _num, "vol_sfx": _num}
 
 
@@ -69,7 +69,7 @@ def validate(data):
     for key, lvl in data["upgrades"].items():
         if not _int(lvl) or lvl < 0 or (key in limits and lvl > limits[key]):
             return None
-    for key in ("relics", "encounter_rewards", "taken"):
+    for key in ("relics", "encounter_rewards", "taken", "cleared_rooms"):
         if key in data and not all(isinstance(i, (str, int)) and not isinstance(i, bool)
                                    for i in data[key]):
             return None

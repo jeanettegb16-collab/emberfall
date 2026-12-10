@@ -256,7 +256,7 @@ class ReleaseCorrections(unittest.TestCase):
         self.game.load_game({'checkpoint': 2, 'checkpoint_id': 'furnace',
                              'sparks': 10, 'taken': []})
         p = self.game.player
-        self.assertAlmostEqual(p.x, 4670.0)
+        self.assertAlmostEqual(p.x, 11870.0)
         self.assertAlmostEqual(self.game.cam.x,
                                max(0.0, min(WORLD_W - 1280, p.x - 640 + p.facing * 70)))
         self.assertGreater(self.game.cam.x, 4000)

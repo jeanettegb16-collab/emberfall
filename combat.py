@@ -107,7 +107,7 @@ def advance_arc(game, shot, dt):
             if length < distance:
                 impact, distance, target = (x, y), length, enemy
 
-    for wall in game.level.solids:
+    for wall in game.level.collision_solids():
         consider(wall)
     for e in game.enemies:
         if e.state != "dying":

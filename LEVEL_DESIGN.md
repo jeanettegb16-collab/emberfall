@@ -21,3 +21,8 @@ Furnace                         [quiet approach / final brazier] — arena thres
 ## Runtime verification
 
 `python -m unittest discover -s tests -v` exercises normal-input upper and lower routes, the cache bypass, safe fall recovery, old checkpoint saves, and new checkpoint/reward persistence. Route tests end at the trigger; they are not Warden completion evidence. On a native Windows/Pygame display, fixed 60 Hz simulated input reached the arena on both routes: upper 15.32 s (130 shrine sparks, Soot Wing), lower with optional combat 28.88 s (171 shrine sparks, cache). The scripted choices and times are not estimates for a first-time player. Render-only p95 was about 3.1 ms in these passes; they did not measure wall-clock frame pacing.
+
+
+## Batch J expansion
+
+The original routes through the Foundry and Spire feed into six new spaces before the relocated Warden arena. Condensate Works introduces industrial cover and a new brazier. The Broken Lift has timed horizontal gaps between catwalks and a spiked recovery basin. The Manifold rewards committed close combat or shooting across the open floor. The Inspection Gallery has an optional elevated supply route above the floor hazards and a checkpoint just inside the entrance. The Press Hall upgrades the combat mix to skitter, armor and elite. The Cooling Lock offers a quiet recovery approach to the final brazier. Progression bulkheads visibly retract; their authored encounter rosters reset only if incomplete on retry. The old final checkpoint ID still restores at the final brazier, beyond both gates.

@@ -42,7 +42,8 @@ def benchmark(output):
               "renderer": 'pixel',
               "lighting": os.environ.get('EMBERFALL_LIGHTING', 'atmospheric'),
               "crt": os.environ.get('EMBERFALL_CRT', 'subtle')}
-    targets = ((400,'gate'),(2330,'foundry'),(3640,'spire'),(4980,'furnace'))
+    targets = ((400,'gate'), (2330,'foundry'), (3640,'spire'), (5070,'pumps'), (6460,'lift'),
+               (7650,'manifold'), (8810,'gallery'), (10700,'press'), (11960,'furnace'))
     comparisons = (('original', 'off', '01-original'), ('directional', 'off', '02-directional'),
                    ('atmospheric', 'off', '03-atmosphere'), ('atmospheric', 'subtle', '04-crt'))
     for upper in (True, False):

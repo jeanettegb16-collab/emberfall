@@ -11,7 +11,7 @@ import combat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import (VIEW_W, VIEW_H, WORLD_W, WEAPONS, GROUND_Y, BOSS_X, ARENA_START,
-                  LEGACY_CHECKPOINTS, SIGNPOSTS, WEAPON_ORDER)
+                  LEGACY_CHECKPOINTS, SIGNPOSTS, WEAPON_ORDER, ENCOUNTERS)
 from level import Level, make_camera
 from fx import FX
 from audio import Audio
@@ -151,6 +151,12 @@ class Game:
         self.checkpoint_idx = next((i for i, c in enumerate(self.level.checkpoints)
                                     if c["id"] == checkpoint_id), 0)
         self.claimed_rewards = set(d.get("encounter_rewards", []))
+        completed = set(d.get("cleared_rooms", []))
+        checkpoint_x = self.level.checkpoints[self.checkpoint_idx]["x"]
+        for key, gate in self.level.bulkheads.items():
+            if key in completed or checkpoint_x >= gate["x"]:
+                gate.update(cleared=True, open=1.0)
+        self.reset_enemies()
         self.player.recalc()
         self.player.hp = min(d.get("hp", self.player.max_hp), self.player.max_hp)
         cp = self.level.checkpoints[self.checkpoint_idx]
@@ -180,6 +186,12 @@ class Game:
             if reward:
                 e.encounter_reward = reward[0]
             self.enemies.append(e)
+        for key, _, roster in ENCOUNTERS:
+            if not self.level.bulkheads[key]["cleared"]:
+                for kind, x in roster:
+                    e = Enemy(kind, x, GROUND_Y)
+                    e.gate_room, e.home_x = key, x
+                    self.enemies.append(e)
         self.projectiles = []
         if not getattr(self, "_boss_done", False):
             self.boss = Boss(BOSS_X, GROUND_Y)
@@ -239,6 +251,7 @@ class Game:
                     deaths=self.deaths, checkpoint=self.checkpoint_idx,
                     checkpoint_id=self.level.checkpoints[self.checkpoint_idx]["id"],
                     encounter_rewards=sorted(self.claimed_rewards),
+                    cleared_rooms=[key for key, gate in self.level.bulkheads.items() if gate["cleared"]],
                     taken=taken, boss_dead=getattr(self, "_boss_done", False),
                     vol_music=self.audio.vol_music, vol_sfx=self.audio.vol_sfx)
 
@@ -336,6 +349,7 @@ class Game:
                     self.state = "victory_seq"
                     self.victory_t = 2.6
                     self.audio.sfx("victory")
+            self.update_bulkheads(dt)
             # projectiles
             for pr in list(self.projectiles):
                 if pr.get("style") == "arc":
@@ -385,6 +399,24 @@ class Game:
                 self.state = "victory"
                 self.save_now()
         # menus: no world update
+
+    def update_bulkheads(self, dt):
+        for key, gate in self.level.bulkheads.items():
+            if not gate['cleared']:
+                remaining = [e for e in self.enemies if getattr(e, 'gate_room', None) == key and e.state != 'dying']
+                if not remaining:
+                    gate['cleared'] = True
+                    self.audio.sfx('checkpoint')
+                    self.fx.shake(4, .33)
+                else:
+                    room = self.level.room_at(remaining[0].home_x)
+                    for e in remaining:
+                        # Enemies knocked out of reach return home rather than soft-locking the room.
+                        if e.y > 710 or e.x < room[1] - 230 or e.x > gate['x'] + 30:
+                            e.x, e.y = e.home_x, GROUND_Y
+                            e.vx = e.vy = 0
+            if gate['cleared']:
+                gate['open'] = min(1.0, gate['open'] + dt * 1.55)
 
     def respawn(self):
         self.inp.clear()
@@ -605,6 +637,7 @@ class Game:
             e.draw(surf, self.cam, t, pixel=True)
         self.player.draw(surf, self.cam, t, pixel=True)
         self.fx.draw(surf, pixel=True)
+        self.level.draw_bulkheads(surf, self.cam, t)
         world = self._pixel_world
         native = world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles,
                             self.fx.impacts, lighting=lighting)

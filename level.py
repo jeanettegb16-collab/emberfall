@@ -3,7 +3,7 @@ pickups and all environment rendering (parallax included)."""
 import math
 import pygame
 from data import (SOLIDS, ONEWAYS, SPIKES, LAVA, CHECKPOINTS, COINS, HEALS,
-                  RELIC_PICKUPS, VIEW_W, VIEW_H, WORLD_W, ARENA_START)
+                  RELIC_PICKUPS, GROUND_Y, VIEW_W, VIEW_H, WORLD_W, ARENA_START, ROOMS, ENCOUNTERS)
 
 
 # Legacy mirror of the active camera's shake, kept for any existing reader.
@@ -67,6 +67,46 @@ class Level:
         self.heals = [dict(id=h[0], x=h[1], y=h[2], taken=False) for h in HEALS]
         self.relics = [dict(id=r[0], key=r[1], x=r[2], y=r[3], taken=False) for r in RELIC_PICKUPS]
         self._pre = None
+        self.bulkheads = {key: dict(x=x, open=0.0, cleared=False,
+                                   collider=pygame.Rect(x - 13, 0, 26, GROUND_Y))
+                          for key, x, _ in ENCOUNTERS}
+
+    def room_at(self, x):
+        return next((r for r in ROOMS if r[1] <= x < r[2]), ROOMS[-1] if x > 0 else ROOMS[0])
+
+    def collision_solids(self):
+        yield from self.solids
+        for gate in self.bulkheads.values():
+            if gate['open'] < 1:
+                yield gate['collider']
+
+    def draw_bulkheads(self, surf, cam, t):
+        ox, oy = cam.offset()
+        for gate in self.bulkheads.values():
+            x, floor = round(gate['x'] - ox), round(GROUND_Y - oy)
+            if not -130 < x < VIEW_W + 130:
+                continue
+            opened = gate['open']
+            steel, brass = (66, 57, 54), (146, 111, 73)
+            for side in (-1, 1):
+                jamb = x + 48 * side
+                pygame.draw.rect(surf, (27,26,30), (jamb-15, floor-645, 30, 641))
+                pygame.draw.rect(surf, steel, (jamb-10, floor-625, 20, 625))
+                pygame.draw.line(surf, brass, (jamb-9, floor-615), (jamb-9, floor-2), 2)
+                for y in range(floor-276, floor-15, 38):
+                    pygame.draw.circle(surf, brass, (jamb, y), 3)
+            if opened < 1:
+                # The panel never leaves a Knight-sized gap until collision clears.
+                bottom = floor - round(50 * opened)
+                pygame.draw.rect(surf, (38,33,35), (x-36, floor-640, 72, bottom-floor+640))
+                for y in range(bottom-10, floor-642, -20):
+                    pygame.draw.rect(surf, steel, (x-34, y-12, 68, 12))
+                    pygame.draw.line(surf, brass, (x-32,y-12),(x+31,y-12),2)
+            lamp = (139, 248, 188) if opened == 1 else (255, 198, 112) if gate['cleared'] else (245, 95, 60)
+            pygame.draw.rect(surf, (32,28,28), (x-26,floor-250,52,19))
+            for dx in (-14,0,14):
+                pygame.draw.circle(surf, lamp, (x+dx,floor-241), 4)
+
 
     # -------------------------------------------------------------- physics --
     def oneway_under(self, e):
@@ -82,7 +122,7 @@ class Level:
         # X axis
         e.x += e.vx * dt
         r = e.rect()
-        for s in self.solids:
+        for s in self.collision_solids():
             if r.colliderect(s):
                 if e.vx > 0:
                     e.x = s.left - e.hw - .01
@@ -96,7 +136,7 @@ class Level:
         prev_bottom = e.y
         e.y += e.vy * dt
         r = e.rect()
-        for s in self.solids:
+        for s in self.collision_solids():
             if e.vy > 0:
                 # extend a few px down so the sub-pixel gap left by int() rect
                 # truncation + the -0.01 snap can't break grounding (floor grind)
@@ -132,7 +172,7 @@ class Level:
         return on_ground, hit_head
 
     def point_in_solid(self, x, y):
-        for s in self.solids:
+        for s in self.collision_solids():
             if s.collidepoint(x, y):
                 return True
         return False

@@ -10,7 +10,7 @@ import random
 
 import pygame as pg
 
-from data import AREAS, ARENA_START, BOSS_X, VIEW_H, VIEW_W, WORLD_W
+from data import AREAS, ARENA_START, BOSS_X, VIEW_H, VIEW_W, WORLD_W, ROOMS
 from foundry_lighting import pointed, radial, response
 from presentation import AMBIENT, Tungsten
 
@@ -174,13 +174,32 @@ class PixelWorld:
                 pg.draw.polygon(s,(74,76,108),((x-3,37),(x+2,42),(x+88,315),(x+72,315)))
                 self.sources.append((left+x+31,143,144,(48,49,84),None,'window'))
         else:
-            for x,y in ((54,167),(169,144),(w-71,156)):
-                arch(s,x,y,321,45,104,wall,14)
-            self.chamber(s,BOSS_X//2-left,172,320,98,139,region,i)
-            for x in (93,223,w-103):
-                pipe(s,[(x-24,-10),(x-24,150),(x,177),(x,290)],wall)
-            for x in (203, w-168):
-                self.sources.append((left+x,309,56,(79,38,13),None,'torch'))
+            for key, a, b, _ in ROOMS[3:]:
+                x0, x1 = a//2-left, b//2-left
+                mid = (x0+x1)//2
+                tint = {'pumps':(84,84,68),'lift':(58,71,78),'manifold':(83,74,61),
+                        'gallery':(61,72,81),'press':(82,67,62),'seal':(78,68,68),
+                        'warden':wall}[key]
+                for x in (x0+41, x1-37):
+                    arch(s,x,177,320,31,92,tint,14)
+                    self.sources.append((left+x,276,56,(79,38,13),None,'torch'))
+                if key in ('pumps','manifold','press'):
+                    for offset in (-104,16,102):
+                        x = mid+offset
+                        pipe(s,[(x-39,31),(x+8,31),(x+16,57),(x+16,259)],tint)
+                        gear(s,x,194-(offset%3)*17,30 if key=='press' else 22,tint)
+                    self.chamber(s,mid,206,320,61,118,region,i)
+                elif key in ('lift','gallery'):
+                    for x in (mid-82, mid+87):
+                        pg.draw.rect(s,shade(tint,.62),(x-5,18,10,302))
+                        for y in range(23,315,9):
+                            pg.draw.ellipse(s,shade(tint,1.30),(x-2,y,5,9),1)
+                    arch(s,mid,142,320,78,119,tint,16)
+                    self.sources.append((left+mid,124,144,(51,65,85),None,'window'))
+                elif key == 'warden':
+                    self.chamber(s,BOSS_X//2-left,172,320,98,139,region,i)
+                else:
+                    arch(s,mid,201,320,60,84,tint,10)
         # Broken brick and slag collect at the foot of architecture, away from ledge rims.
         for x in range(5,w,49):
             yy=318-rng.randrange(3,10)
