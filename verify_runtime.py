@@ -38,11 +38,10 @@ def benchmark(output):
 
     screen = pg.display.get_surface()
     fonts = Fonts()
-    legacy = os.environ.get('EMBERFALL_RENDERER', 'pixel').lower() == 'legacy'
     report = {"driver": pg.display.get_driver(), "resolution": screen.get_size(),
-              "renderer": 'legacy' if legacy else 'pixel',
-              "lighting": None if legacy else os.environ.get('EMBERFALL_LIGHTING', 'atmospheric'),
-              "crt": None if legacy else os.environ.get('EMBERFALL_CRT', 'subtle')}
+              "renderer": 'pixel',
+              "lighting": os.environ.get('EMBERFALL_LIGHTING', 'atmospheric'),
+              "crt": os.environ.get('EMBERFALL_CRT', 'subtle')}
     targets = ((400,'gate'),(2330,'foundry'),(3640,'spire'),(4980,'furnace'))
     comparisons = (('original', 'off', '01-original'), ('directional', 'off', '02-directional'),
                    ('atmospheric', 'off', '03-atmosphere'), ('atmospheric', 'subtle', '04-crt'))
@@ -53,12 +52,11 @@ def benchmark(output):
         render, flip = [], []
         route = 'upper' if upper else 'lower'
         warm_start = perf_counter()
-        if not legacy:
-            game.prepare_pixel()
+        game.prepare_pixel()
         prep_ms = (perf_counter()-warm_start)*1000
 
         def shot(g, name):
-            if legacy or route == 'lower' and name not in ('foundry', 'warden', 'clash'):
+            if route == 'lower' and name not in ('foundry', 'warden', 'clash'):
                 pg.image.save(screen, output/f'{route}-{name}.png')
                 return
             for light, crt, suffix in comparisons:
@@ -82,7 +80,7 @@ def benchmark(output):
             if 'warden' not in captured and g.boss_active and b.state == 'attack' and g.projectiles:
                 shot(g, 'warden')
                 captured.add('warden')
-            if 'clash' not in captured and route == 'lower' and not legacy and g.fx.impacts and g.player.x < 2500:
+            if 'clash' not in captured and route == 'lower' and g.fx.impacts and g.player.x < 2500:
                 shot(g, 'clash')
                 captured.add('clash')
 
@@ -94,7 +92,7 @@ def benchmark(output):
         seen = duel(game, observe)
         assert game.state == 'victory' and len({phase for phase,_ in seen}) == 3, (route, game.state)
         expected_captures = {name for _, name in targets} | {'warden'}
-        if not legacy and not upper:
+        if not upper:
             expected_captures.add('clash')
         assert expected_captures <= captured, captured
         assert savegame.load()['boss_dead']
@@ -107,8 +105,7 @@ def benchmark(output):
                              render_ms=stats(render[1:]), render_flip_ms=stats(flip[1:]))
 
     game = Game(Mock(vol_music=.6, vol_sfx=.8), fonts)
-    if not legacy:
-        game.prepare_pixel()
+    game.prepare_pixel()
     game.new_game()
     game.player.x = 2210
     game.cam.x = 1660

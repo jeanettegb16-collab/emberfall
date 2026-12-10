@@ -44,8 +44,13 @@ WEAPONS = {
         heavy=dict(dmg=14, startup=.12, active=.16, recovery=.3, box=(130, 36), kb=(300, -200), stun=.5, cost=20, lunge=430),
         air=dict(dmg=7, startup=.08, active=.10, recovery=.16, box=(90, 34), kb=(100, -60), stun=.25, cost=10, lunge=300),
     ),
+    "arc": dict(name="Arc-Caster", color=(103, 240, 194),
+        combo=[dict(dmg=7, startup=.10, active=.055, recovery=.25, energy=18,
+                    kb=(62, 0), stun=.14, speed=860, life=.59, radius=5)],
+        heavy=dict(dmg=18, startup=.30, active=.09, recovery=.42, energy=42,
+                   kb=(145, -70), stun=.32, speed=630, life=.87, radius=10)),
 }
-WEAPON_ORDER = ["blade", "hammer", "lance"]
+WEAPON_ORDER = ["blade", "hammer", "lance", "arc"]
 # Special mechanics (implemented in combat/player):
 #  blade  -> finisher on a grounded enemy EXECUTES: +60% dmg and grants i-frames
 #  hammer -> ARMOR BREAK: full damage vs armored foes and staggers them mid-attack

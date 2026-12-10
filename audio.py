@@ -93,7 +93,8 @@ class Audio:
                 ("tell_bulwark", 95, .24, .17), ("tell_wick", 680, .21, .02),
                 ("tell_dash", 155, .21, .12), ("tell_burst", 245, .26, .10),
                 ("swing_blade", 480, .12, .26), ("swing_hammer", 78, .20, .22),
-                ("swing_lance", 820, .12, .10)):
+                ("swing_lance", 820, .12, .10),
+                ("arc_light", 1040, .11, .12), ("arc_heavy", 355, .28, .27)):
             S[name] = _sound(_gen(dur, lambda t, p: env(p, 2.6) * min(1, t * 230) *
                 (.16 * math.sin(2 * math.pi * freq * t * (1 + .28 * p)) +
                  grit * n1[int(t * SR) % SR])))

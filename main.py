@@ -7,10 +7,11 @@ import os
 import sys
 import random
 import pygame
+import combat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import (VIEW_W, VIEW_H, WORLD_W, WEAPONS, GROUND_Y, BOSS_X, ARENA_START,
-                  LEGACY_CHECKPOINTS, SIGNPOSTS)
+                  LEGACY_CHECKPOINTS, SIGNPOSTS, WEAPON_ORDER)
 from level import Level, make_camera
 from fx import FX
 from audio import Audio
@@ -26,16 +27,17 @@ KEYMAP = {
     pygame.K_s: "crouch",
     pygame.K_LSHIFT: "dash", pygame.K_RSHIFT: "dash",
     pygame.K_e: "switch",
-    pygame.K_1: "w0", pygame.K_2: "w1", pygame.K_3: "w2",
+    pygame.K_1: "w0", pygame.K_2: "w1", pygame.K_3: "w2", pygame.K_4: "w3",
     pygame.K_f: "interact",
 }
 
 
-GUARD_LOCKED = frozenset({"jump", "light", "heavy", "dash", "switch", "interact", "crouch", "w0", "w1", "w2"})
+GUARD_LOCKED = frozenset({"jump", "light", "heavy", "dash", "switch", "interact", "crouch", *(f"w{i}" for i in range(len(WEAPON_ORDER)))})
 
 
 class Input:
     def __init__(self):
+        self.pointer = None
         self.held = set()
         self.just_pressed = set()
         self.just_released = set()
@@ -256,10 +258,11 @@ class Game:
             # checkpoint prompt + rest
             for i, c in enumerate(self.level.checkpoints):
                 if abs(p.x - c["x"]) < 56 and abs(p.y - c["y"]) < 40:
-                    self.prompts.append("F  Rest: heal, refill stamina, and save your checkpoint")
+                    self.prompts.append("F  Rest: refill supplies and save your checkpoint")
                     if self.inp.take("interact", .3, now) and p.on_ground and p.atk is None:
                         p.hp = p.max_hp
                         p.stamina = p.max_stamina
+                        p.refill_energy()
                         for j in range(i + 1):
                             self.level.checkpoints[j]["active"] = True
                         self.checkpoint_idx = i
@@ -296,7 +299,6 @@ class Game:
             # hazards
             hz = self.level.hazard_hit(p.rect())
             if hz == "spike" and p.invuln <= 0:
-                import combat
                 p.hp -= max(1, int(15 * (1 - .12 * self.upgrades.get("guard", 0))))
                 p.invuln = .9
                 p.hit_flash = .15
@@ -336,6 +338,11 @@ class Game:
                     self.audio.sfx("victory")
             # projectiles
             for pr in list(self.projectiles):
+                if pr.get("style") == "arc":
+                    if combat.advance_arc(self, pr, dt):
+                        self.projectiles.remove(pr)
+                        self.fx.sparks(pr["x"], pr["y"], pr["color"], 6)
+                    continue
                 pr["life"] -= dt
                 pr["x"] += pr["vx"] * dt
                 pr["y"] += pr["vy"] * dt
@@ -343,7 +350,6 @@ class Game:
                 if not dead:
                     hb = pygame.Rect(int(pr["x"] - pr["r"]), int(pr["y"] - pr["r"]), pr["r"] * 2, pr["r"] * 2)
                     if hb.colliderect(p.hurtbox()):
-                        import combat
                         combat.enemy_hit_player(self, pr["src"], pr["dmg"], hb, incoming=-pr["vx"])
                         dead = True
                 if dead:
@@ -391,6 +397,7 @@ class Game:
         p.jumps = 0
         p.hp = p.max_hp
         p.stamina = p.max_stamina
+        p.refill_energy()
         p.invuln = 1.2
         p.atk = None
         p.dash_t = p.dash_cd = p.coyote = p.jump_buf = p.hurt_t = 0.0
@@ -548,7 +555,7 @@ class Game:
         self.menu_sel = 0
 
     # ------------------------------------------------------------ render ---
-    def render(self, surf, *, legacy=False, lighting=None, crt=None, scene_time=None):
+    def render(self, surf, *, lighting=None, crt=None, scene_time=None):
         if self.state == "menu":
             self._draw_title(surf)
             return
@@ -561,18 +568,14 @@ class Game:
             return
         output = surf
         t = pygame.time.get_ticks() / 1000.0 if scene_time is None else scene_time
-        pixel = not legacy and os.environ.get("EMBERFALL_RENDERER", "pixel").lower() != "legacy"
-        if pixel:
-            from presentation import CRT, LIGHTING, finish, preset
-            from pixel_world import SIZE
-            lighting = preset('EMBERFALL_LIGHTING', lighting, LIGHTING, 'atmospheric')
-            crt = preset('EMBERFALL_CRT', crt, CRT, 'subtle')
-            self.prepare_pixel()
-            surf = self._actor_layer
-            surf.fill((0, 0, 0, 0))
-            self.level.draw_pickups(surf, self.cam, t)
-        else:
-            self.level.draw(surf, self.cam, t)
+        from presentation import CRT, LIGHTING, finish, preset
+        from pixel_world import SIZE
+        lighting = preset('EMBERFALL_LIGHTING', lighting, LIGHTING, 'atmospheric')
+        crt = preset('EMBERFALL_CRT', crt, CRT, 'subtle')
+        self.prepare_pixel()
+        surf = self._actor_layer
+        surf.fill((0, 0, 0, 0))
+        self.level.draw_pickups(surf, self.cam, t)
         ents = [e for e in self.enemies]
         if self.boss is not None:
             ents.append(self.boss)
@@ -582,7 +585,14 @@ class Game:
             center = (int(pr["x"] - ox), int(pr["y"] - oy))
             if not (-pr["r"] < center[0] < VIEW_W+pr["r"] and -pr["r"] < center[1] < VIEW_H+pr["r"]):
                 continue
-            if pr.get("style") == "wave":
+            if pr.get("style") == "arc":
+                length = .04 if pr["r"] >= 10 else .027
+                tail = (center[0] - pr["vx"] * length, center[1] - pr["vy"] * length)
+                pygame.draw.line(surf, pr["color"], tail, center, pr["r"])
+                pygame.draw.circle(surf, pr["color"], center, pr["r"])
+                pygame.draw.line(surf, (215, 255, 244), tail, center, 2)
+                pygame.draw.circle(surf, (236, 255, 249), center, pr["r"] // 2)
+            elif pr.get("style") == "wave":
                 x, y = center
                 side = 1 if pr["vx"] > 0 else -1
                 r = pr["r"]
@@ -592,21 +602,20 @@ class Game:
                 pygame.draw.circle(surf, pr["color"], center, pr["r"])
                 pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
-            e.draw(surf, self.cam, t, pixel=pixel)
-        self.player.draw(surf, self.cam, t, pixel=pixel)
-        self.fx.draw(surf, pixel=pixel)
-        if pixel:
-            world = self._pixel_world
-            native = world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles,
-                                self.fx.impacts, lighting=lighting)
-            pygame.transform.scale(surf, SIZE, self._pixel_actors)
-            if lighting != 'original':
-                self._pixel_actors.blit(world.actor_field, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
-            native.blit(self._pixel_actors, (0, 0))
-            pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
-            finish(output, crt)
-            surf = output
-        hud.draw_hud(surf, self, self.fonts, pixel=pixel)
+            e.draw(surf, self.cam, t, pixel=True)
+        self.player.draw(surf, self.cam, t, pixel=True)
+        self.fx.draw(surf, pixel=True)
+        world = self._pixel_world
+        native = world.draw(self.level, self.cam, t, (*ents, self.player), self.projectiles,
+                            self.fx.impacts, lighting=lighting)
+        pygame.transform.scale(surf, SIZE, self._pixel_actors)
+        if lighting != 'original':
+            self._pixel_actors.blit(world.actor_field, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        native.blit(self._pixel_actors, (0, 0))
+        pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
+        finish(output, crt)
+        surf = output
+        hud.draw_hud(surf, self, self.fonts, pixel=True)
         if self.state == "play" and self.clock < self._save_warning_until:
             hud.notice(surf, self.fonts, "Could not write save - checkpoint kept for this run")
         if self.state == "pause":
@@ -740,10 +749,8 @@ def _prewarm(game, screen):
     """Show the title with a short Preparing note, then build the pixel assets.
 
     The build runs while the title is already on screen, so the first
-    player-controlled frame never pays for it. Legacy never prewarms.
+    player-controlled frame never pays for it.
     """
-    if os.environ.get("EMBERFALL_RENDERER", "pixel").lower() == "legacy":
-        return
     game.render(screen)
     hud.notice(screen, game.fonts, "Preparing the ash road")
     pygame.display.flip()
@@ -788,6 +795,7 @@ def dispatch_input(game, ev, down_keys, down_buttons):
         if k and not any(KEYMAP.get(key) == k for key in down_keys):
             game.handle_key(k, False)
     elif ev.type == pygame.MOUSEBUTTONDOWN:
+        game.inp.pointer = ev.pos
         if game.state == "play" and ev.button in (1, 3) and ev.button not in down_buttons:
             ctrl = (pygame.K_LCTRL in down_keys or pygame.K_RCTRL in down_keys
                     or pygame.key.get_mods() & pygame.KMOD_CTRL)
@@ -799,6 +807,7 @@ def dispatch_input(game, ev, down_keys, down_buttons):
             if settings is not None and settings.mouse_down(*ev.pos):
                 game.audio.sfx("ui")
     elif ev.type == pygame.MOUSEMOTION:
+        game.inp.pointer = ev.pos
         settings = _settings_screen(game)
         if settings is not None and settings.mouse_move(*ev.pos) == "tick":
             game.audio.sfx("ui")

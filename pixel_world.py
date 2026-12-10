@@ -285,9 +285,11 @@ class PixelWorld:
             if cp['active']:
                 self.source(cp['x']//2,cp['y']//2-30,56,(79,38,13),None,ox,oy)
         for p in projectiles:
-            self.source(int(p['x']//2),int(p['y']//2),56,(79,38,13),None,ox,oy)
-        for x,y,_,life,heavy in impacts:
-            self.source(int(x//2),int(y//2),56,(79,38,13) if heavy or life>.055 else (66,32,11),None,ox,oy)
+            tint = (23,84,77) if p.get('style') == 'arc' else (79,38,13)
+            self.source(int(p['x']//2),int(p['y']//2),56,tint,None,ox,oy)
+        for x,y,color,life,heavy in impacts:
+            tint = (25,88,86) if color[1] > color[0] else (79,38,13) if heavy or life>.055 else (66,32,11)
+            self.source(int(x//2),int(y//2),56,tint,None,ox,oy)
         if theatrical:
             s.blit(self.field,(0,0),special_flags=MUL)
             if lighting == 'atmospheric':

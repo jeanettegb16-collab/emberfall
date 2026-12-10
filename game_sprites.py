@@ -40,6 +40,10 @@ KNIGHT = {
     'hammer_high': ((0,-12),(3,-27),(4,-21),(10,-32),(8,0),(-10,0),(-15,-7),6),
     'hammer_hit': ((3,-8),(10,-20),(11,-16),(21,-9),(14,0),(-9,0),(-21,-15),1),
     'hammer_follow': ((1,-8),(8,-19),(9,-14),(12,-10),(12,0),(-8,0),(-13,-4),1),
+    'arc_draw': ((-1,-11),(3,-26),(5,-21),(12,-17),(10,0),(-9,0),(-15,-5),0),
+    'arc_charge': ((-2,-9),(0,-24),(2,-19),(9,-17),(10,0),(-12,0),(-16,-5),0),
+    'arc_hit': ((-4,-11),(-2,-27),(1,-22),(9,-19),(10,0),(-12,0),(-21,-7),0),
+    'arc_follow': ((-2,-11),(1,-25),(4,-20),(9,-14),(8,0),(-9,0),(-12,-5),1),
     'lance_draw': ((-3,-10),(0,-24),(1,-18),(-8,-15),(8,0),(-11,0),(-16,-6),0),
     'lance_hit': ((4,-8),(12,-18),(11,-14),(20,-15),(16,0),(-12,-1),(-24,-12),0),
     'lance_follow': ((2,-10),(5,-23),(7,-18),(11,-14),(11,0),(-8,0),(-17,-5),0),
@@ -59,6 +63,8 @@ def knight_pose(p, time):
         phase = a['phase']
         progress = a['t'] / max(.001, a['data'][phase])
         if phase == 'startup':
+            if w == 'arc' and a['kind'] == 'heavy':
+                return 'arc_charge'
             return 'hammer_high' if w == 'hammer' and progress >= .52 else w+'_draw'
         if phase == 'recovery':
             return w+'_follow' if progress < .78 else 'plant'
@@ -104,7 +110,7 @@ def finish(image, facing):
 
 
 @lru_cache(maxsize=160)
-def knight(pose, weapon, facing):
+def knight(pose, weapon, facing, direction=None):
     image,poly,line=canvas()
     (px,py),(hx,hy),(sx,sy),(wx,wy),(fx,fy),(rx,ry),(cx,cy),angle=KNIGHT[pose]
     # Cape and greaves create broad silhouette changes, independent of the weapon.
@@ -130,13 +136,24 @@ def knight(pose, weapon, facing):
     line([(hx+4,hy),(hx+5,hy)],FIRE)
     poly([(sx-2,sy-4),(sx+3,sy-4),(sx+6,sy+1),(wx+2,wy-2),
           (wx+3,wy+2),(wx,wy+3),(sx,sy+4),(sx-4,sy+1)],STEEL)
-    a=angle*math.tau/8
+    a=(angle if direction is None else direction)*math.tau/8
     dx,dy=math.cos(a),math.sin(a)
 
     def point(lateral,side=0):
         return round(wx+dx*lateral-dy*side),round(wy+dy*lateral+dx*side)
 
-    if weapon=='hammer':
+    if weapon == 'arc':
+        poly([point(-10,-2),point(-5,-5),point(7,-5),point(10,-3),point(13,3),
+              point(6,4),point(1,6),point(-5,3),point(-10,3)], (109,83,60))
+        line([point(-7,-3),point(9,-3)], (192,149,92), 2)
+        for side in (-3,3):
+            line([point(9,side),point(20,side)], STEEL, 2)
+            line([point(17,side),point(21,side)], (142,225,203), 2)
+        glow = (217,255,244) if pose in ('arc_hit','arc_charge') else (93,183,163)
+        line([point(-3,0),point(6,0)], glow, 2)
+        if pose == 'arc_hit':
+            poly([point(20,-5),point(29,0),point(20,5),point(23,0)], glow, None)
+    elif weapon=='hammer':
         line([point(-7),point(16)],(154,117,77),2)
         poly([point(10,-5),point(17,-6),point(20,-3),point(20,4),point(12,5),point(9,2)],STEEL)
         line([point(10,-5),point(17,-6),point(19,-3)],EDGE)

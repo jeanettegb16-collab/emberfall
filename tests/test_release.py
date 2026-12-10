@@ -201,6 +201,56 @@ class ReleaseCorrections(unittest.TestCase):
         self.assertTrue(p.crouching and p.on_ground)
         self.assertAlmostEqual(p.y, 639.99)
 
+    def test_arc_has_independent_budget_and_delayed_recharge(self):
+        self.game.new_game()
+        p = self.game.player
+        step(self.game, {'w3', 'heavy'})
+        self.assertEqual((p.wkey, p.energy, p.stamina), ('arc', 58, 100))
+        for _ in range(50):
+            step(self.game, set())
+        self.assertEqual(p.energy, 58)
+        self.assertIsNone(p.atk)
+        step(self.game, {'heavy'})
+        for _ in range(50):
+            step(self.game, set())
+        step(self.game, {'light'})
+        self.assertIsNone(p.atk)
+        self.assertEqual(p.energy, 16)
+        self.assertGreater(p.energy_denied, 0)
+        for _ in range(65):
+            step(self.game, set())
+        self.assertGreater(p.energy, 16)
+        self.game.respawn()
+        self.assertEqual(p.energy, 100)
+        self.assertFalse(self.game.projectiles)
+
+    def test_arc_sweep_uses_world_aim_and_walls_precede_targets(self):
+        from enemies import Enemy
+
+        self.game.new_game()
+        p = self.game.player
+        p.x, self.game.cam.x = 1800, 1200
+        self.game.inp.pointer = (500, 550)
+        self.assertLess(p.arc_aim(self.game.inp.pointer)[0], 0)
+        self.assertLess(p.arc_aim(self.game.inp.pointer)[1], 0)
+        e = Enemy('ashling', 400, 640)
+        self.game.enemies = [e]
+        p.x, self.game.cam.x = 120, 0
+        self.game.inp.pointer = (400, 606)
+        step(self.game, {'w3', 'light'})
+        combat.fire_arc(p, self.game, p.atk)
+        shot = self.game.projectiles.pop()
+        p.atk = None
+        p.weapon_idx = 1
+        wall = pg.Rect(230, 580, 8, 60)
+        self.game.level.solids.append(wall)
+        self.assertTrue(combat.advance_arc(self.game, shot.copy(), .45))
+        self.assertEqual(e.hp, e.max_hp)
+        self.game.level.solids.remove(wall)
+        self.assertTrue(combat.advance_arc(self.game, shot, .45))
+        self.assertLess(e.hp, e.max_hp)
+        self.assertEqual(p.hp, p.max_hp)
+
     # ------------------------------------------------------------ camera ---
     def test_continue_at_the_furnace_opens_with_the_camera_on_the_player(self):
         self.game.load_game({'checkpoint': 2, 'checkpoint_id': 'furnace',
@@ -352,8 +402,7 @@ class ReleaseCorrections(unittest.TestCase):
     def test_sdl_main_starts_and_shuts_down_through_the_real_event_queue(self):
         pg.event.pump()
         pg.event.post(pg.Event(pg.QUIT))
-        with patch.dict(os.environ, EMBERFALL_RENDERER='legacy'):
-            self.assertEqual(sdl_main(), 0)
+        self.assertEqual(sdl_main(), 0)
         self.assertFalse(pg.get_init())
         self.assertIsNone(pg.mixer.get_init())
         pg.display.init()

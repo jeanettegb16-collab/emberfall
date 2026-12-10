@@ -46,13 +46,6 @@ class PixelWorldTests(unittest.TestCase):
         self.assertEqual(len(hud_crops), 1)
         self.assertEqual((g.player.rect(), g.clock, g.player.hp), before)
 
-    def test_legacy_fallback_uses_original_level_renderer(self):
-        g = self.game
-        with patch.dict(os.environ, EMBERFALL_RENDERER='legacy'), patch.object(g.level,'draw',wraps=g.level.draw) as old:
-            g.render(self.screen)
-            old.assert_called_once()
-            self.assertIsNone(getattr(g,'_pixel_world',None))
-
     def test_regions_and_physical_source_animation(self):
         g = self.game
         with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'):

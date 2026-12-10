@@ -34,9 +34,11 @@ def fixture():
 
 
 def render_at(g, scene, screen, t):
-    # Set world time only in this review fixture; the regular game stays unmodified.
-    g.level.draw = lambda dest, cam, _timing: scene.draw(dest, cam, t)
-    g.render(screen, legacy=True)
+    # Historical study: compose its own background independently of production.
+    scene.draw(screen, g.cam, t)
+    g.level.draw_pickups(screen, g.cam, t)
+    for actor in (*g.enemies, g.player):
+        actor.draw(screen, g.cam, t, pixel=True)
 
 
 def animation(output):

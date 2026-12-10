@@ -10,6 +10,7 @@ import combat
 RUN_SPEED = 340
 GROUND_ACCEL, GROUND_BRAKE, GROUND_REVERSE = 6600, 8500, 8500
 AIR_ACCEL, AIR_BRAKE = 2400, 950
+ARC_RECHARGE_DELAY, ARC_RECHARGE_RATE = 1.10, 20
 STEP_LENGTH = 46  # world pixels between foot plants
 
 
@@ -33,6 +34,7 @@ class Player:
         self.hp = self.max_hp = 100
         self.stamina = self.max_stamina = 100
         self.weapon_idx = 0
+        self.refill_energy()
         self.atk = None          # {weapon, stage, air, phase, t, data, hitset}
         self.dash_t = 0.0
         self.dash_cd = 0.0
@@ -79,19 +81,42 @@ class Player:
     def wkey(self):
         return WEAPON_ORDER[self.weapon_idx]
 
+    def refill_energy(self):
+        self.energy = self.max_energy = 100
+        self.energy_delay = self.energy_denied = 0.0
+
+    def arc_aim(self, target):
+        if target is None:
+            return float(self.facing), 0.0
+        ox, oy = self.g.cam.offset()
+        dx, dy = target[0] + ox - self.x, target[1] + oy - (self.y - 34)
+        length = math.hypot(dx, dy)
+        return (dx / length, dy / length) if length > .01 else (float(self.facing), 0.0)
+
     def start_attack(self, kind, stage=0):
-        W = WEAPONS[self.wkey]
-        if not self.on_ground and kind in ("light", "heavy"):
-            d = W["air"]
-            air = True
+        w = WEAPONS[self.wkey]
+        air = not self.on_ground
+        arc = self.wkey == "arc"
+        d = w["air"] if air and not arc else w["combo"][stage] if kind == "light" else w["heavy"]
+        if arc:
+            if self.energy < d["energy"]:
+                self.energy_denied = .55
+                self.g.audio.sfx("switch")
+                return False
+            self.energy -= d["energy"]
+            self.energy_delay = ARC_RECHARGE_DELAY
+            self.energy_denied = 0
         else:
-            d = W["combo"][stage] if kind == "light" else W["heavy"]
-            air = False
-        if self.stamina < d["cost"]:
-            return False
-        self.stamina -= d["cost"]
+            if self.stamina < d["cost"]:
+                return False
+            self.stamina -= d["cost"]
         self.atk = dict(weapon=self.wkey, kind=kind, stage=stage, air=air, phase="startup", t=0.0,
                         data=d, hitset=set())
+        if arc:
+            aim = self.arc_aim(self.g.inp.pointer)
+            self.atk["aim"] = aim
+            if abs(aim[0]) > .06:
+                self.facing = 1 if aim[0] > 0 else -1
         if not air:
             self.vx = 0.0
         return True
@@ -99,6 +124,8 @@ class Player:
     def _cancel_to(self, inp, now):
         """Buffered next combo stage / heavy during recovery."""
         a = self.atk
+        if a["weapon"] == "arc":
+            return False
         W = WEAPONS[a["weapon"]]
         if not a["air"] and self.on_ground:
             nxt = a["stage"] + 1
@@ -135,6 +162,10 @@ class Player:
         self.combo_t -= dt
         self.land_pose_t -= dt
         self.hit_pose_t -= dt
+        self.energy_delay -= dt
+        self.energy_denied -= dt
+        if self.energy_delay <= 0 and not (self.atk and self.atk["weapon"] == "arc"):
+            self.energy = min(self.max_energy, self.energy + ARC_RECHARGE_RATE * dt)
         if self.combo_t <= 0:
             self.combo = 0
 
@@ -153,7 +184,7 @@ class Player:
             self.dash_jump = False
 
         # jump buffering (press event sets jump_buf)
-        jump_pressed = not guarding and inp.take("jump", .12, now)
+        jump_pressed = not guarding and not (self.atk and self.atk["weapon"] == "arc") and inp.take("jump", .12, now)
         jumped = False
         if self.dash_t > 0:
             # Retain the press until the dash releases vertical movement.
@@ -187,7 +218,16 @@ class Player:
                 if atk["t"] >= d["startup"]:
                     atk["phase"] = "active"
                     atk["t"] = 0.0
-                    g.audio.sfx("swing_" + atk["weapon"])
+                    if atk["weapon"] == "arc":
+                        if self.hurt_t > 0:
+                            self.atk = None
+                        else:
+                            combat.fire_arc(self, g, atk)
+                    else:
+                        g.audio.sfx("swing_" + atk["weapon"])
+            elif atk["phase"] == "active" and atk["weapon"] == "arc":
+                if atk["t"] >= d["active"]:
+                    atk["phase"], atk["t"] = "recovery", 0.0
             elif atk["phase"] == "active":
                 if lunging and self.hurt_t <= 0:
                     self.vx = self.facing * lunging
@@ -255,7 +295,8 @@ class Player:
                     g.fx.damage_number(self.x, self.y - self.hh - 20, w["name"], w["color"])
                 strike = "light" if inp.take("light", .18, now) else "heavy" if inp.take("heavy", .18, now) else None
                 if strike and self.start_attack(strike):
-                    self.facing = intent or self.facing
+                    if self.wkey != "arc":
+                        self.facing = intent or self.facing
                     walking = False
         # stamina regen (not while dashing)
         if self.dash_t <= 0 and self.atk is None:
@@ -307,9 +348,14 @@ class Player:
             pose = knight_pose(self, time)
             if self.hp > 0 and self.hurt_t <= 0 and self.hit_pose_t > 0:
                 pose = self.hit_pose or pose
-            if self.atk and self.hp > 0:
-                strike_trail(surf,x,y,f,self.atk)
-            place(surf, knight(pose, self.wkey, f), x, y)
+            a = self.atk
+            if a and self.hp > 0 and a["weapon"] != "arc":
+                strike_trail(surf,x,y,f,a)
+            direction = None
+            if a and a["weapon"] == "arc":
+                ax, ay = a["aim"]
+                direction = round(math.atan2(ay, ax * f) * 8 / math.tau) % 8
+            place(surf, knight(pose, self.wkey, f, direction), x, y)
             return
         crouch_y = y + 12 if self.crouching else y
         walk = math.sin(self.walk_phase * math.pi) * (1 if abs(self.vx) > 30 and self.on_ground else 0)

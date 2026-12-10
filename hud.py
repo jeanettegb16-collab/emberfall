@@ -31,16 +31,26 @@ def draw_hud(surf, g, fonts, pixel=False):
     bar(surf, 24, 46, 200, 12, p.stamina / p.max_stamina, (120, 190, 220))
     if p.guarding:
         surf.blit(fonts.s.render("GUARD", True, (255, 192, 106)), (234, 43))
+    bar(surf, 24, 64, 200, 10, p.energy / p.max_energy, (99, 209, 176))
+    surf.blit(fonts.s.render(f"ARC {int(p.energy)}/100", True, (179, 244, 220)), (234, 58))
     # sparks currency
-    pygame.draw.circle(surf, (255, 190, 60), (34, 82), 7)
-    surf.blit(fonts.m.render(f"{p.sparks}", True, (255, 220, 140)), (48, 70))
+    pygame.draw.circle(surf, (255, 190, 60), (34, 100), 7)
+    surf.blit(fonts.m.render(f"{p.sparks}", True, (255, 220, 140)), (48, 88))
     # weapon
     w = WEAPONS[p.wkey]
-    surf.blit(fonts.m.render(w["name"], True, w["color"]), (24, 96))
+    surf.blit(fonts.m.render(w["name"], True, w["color"]), (24, 114))
     for i, k in enumerate(WEAPON_ORDER):
         c = WEAPONS[k]["color"] if i == p.weapon_idx else (80, 76, 90)
-        pygame.draw.rect(surf, c, (24 + i * 34, 122, 28, 6), border_radius=2)
-    surf.blit(fonts.s.render("[E] cycle", True, (150, 145, 160)), (130, 112))
+        pygame.draw.rect(surf, c, (24 + i * 34, 140, 28, 6), border_radius=2)
+    surf.blit(fonts.s.render("[E] cycle", True, (150, 145, 160)), (173, 129))
+    if p.wkey == "arc":
+        wcost = f"LMB {w['combo'][0]['energy']}  /  Ctrl+LMB {w['heavy']['energy']}"
+        text = "INSUFFICIENT ENERGY" if p.energy_denied > 0 else wcost
+        surf.blit(fonts.s.render(text, True, (255, 174, 118) if p.energy_denied > 0 else (170, 225, 203)), (24, 153))
+        if g.state == "play" and g.inp.pointer is not None:
+            x, y = g.inp.pointer
+            for start, end in (((x-9,y),(x-4,y)),((x+4,y),(x+9,y)),((x,y-9),(x,y-4)),((x,y+4),(x,y+9))):
+                pygame.draw.line(surf, (137,229,196), start, end)
     # combo counter
     if p.combo >= 2:
         scale = min(1.4, 1 + .1 * max(0, p.combo_t - 1.7) * 10)
@@ -155,7 +165,7 @@ CONTROLS_TEXT = [
     "S - crouch or drop through a catwalk",
     "Left click - light   /   Ctrl + left click - heavy",
     "Hold right click - frontal guard (uses stamina on impact)",
-    "Shift - dodge   /   E - cycle weapon   /   1-3 - select weapon",
+    "Shift - dodge   /   E - cycle weapon   /   1-4 - select weapon",
     "F - rest at a brazier (checkpoint + save)",
     "Esc - pause; Forge upgrades cost sparks",
 ]

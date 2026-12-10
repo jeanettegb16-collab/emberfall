@@ -26,11 +26,12 @@ def resolve_player_hits(p, game):
             _apply_hit(p, e, game)
 
 
-def _apply_hit(p, e, game):
+def _apply_hit(p, e, game, *, shot=None):
     if e.state == "dying" or getattr(e, "invuln_t", 0) > 0 or not getattr(e, "damage_window", 1):
         return
-    d = p.atk["data"]
-    wkey = p.atk["weapon"]
+    strike = p.atk if shot is None else shot["strike"]
+    d = strike["data"]
+    wkey = strike["weapon"]
     armor = e.def_.get("armor", 0.0)
     mult = p.dmg_mult()
     if armor and wkey != "hammer":          # hammer breaks armor
@@ -44,7 +45,7 @@ def _apply_hit(p, e, game):
         p.invuln = max(p.invuln, .35)       # execute i-frames
     e.hp -= dmg
     game.damage_dealt += dmg
-    facing = 1 if e.x >= p.x else -1
+    facing = (1 if e.x >= p.x else -1) if shot is None else (1 if shot["vx"] >= 0 else -1)
     if e.kind != "boss":
         e.vx = facing * d["kb"][0]
         if d["kb"][1] < 0:
@@ -56,14 +57,15 @@ def _apply_hit(p, e, game):
         if e.state not in ("dying",):
             e.state = "hitstun"
             e.t = 0
-    hx, hy = p.x + facing * 30, e.y - e.hh * .6
-    game.fx.sparks(hx, hy, e.def_["color"])
-    if p.atk.get("phase") == "active":
+    hx, hy = (p.x + facing * 30, e.y - e.hh * .6) if shot is None else (shot["x"], shot["y"])
+    game.fx.sparks(hx, hy, e.def_["color"] if shot is None else shot["color"])
+    if shot is None and p.atk.get("phase") == "active":
         from game_sprites import knight_pose
 
         p.hit_pose = knight_pose(p, game.time)
         p.hit_pose_t = .025 if window < 1 else .055 if (wkey == "hammer" or executed) else .038
-    game.fx.impact(hx, hy, (204, 167, 118) if window < 1 else (255, 213, 143), wkey == "hammer" or executed)
+    impact = shot["color"] if shot else (204, 167, 118) if window < 1 else (255, 213, 143)
+    game.fx.impact(hx, hy, impact, wkey == "hammer" or executed or bool(shot and shot["r"] >= 10))
     hit_color = (255, 235, 160) if window > 1 or executed else (154, 151, 163) if window < 1 else (255, 255, 255)
     game.fx.damage_number(e.x, e.y - e.hh - 8, dmg, hit_color, executed)
     game.fx.shake(3 + d["dmg"] * .25, .15)
@@ -72,6 +74,57 @@ def _apply_hit(p, e, game):
     p.combo_t = 2.0
     if e.hp <= 0:
         _kill(e, game)
+
+
+def fire_arc(p, game, atk):
+    """Discharge once, carrying immutable attack tuning after a weapon swap."""
+    d = atk["data"]
+    dx, dy = atk["aim"]
+    heavy = atk["kind"] == "heavy"
+    color = (127, 212, 255) if heavy else (109, 246, 196)
+    x, y = p.x, p.y - 34
+    game.fx.sparks(x + 22 * dx, y + 22 * dy, color, 10 if heavy else 5)
+    game.audio.sfx("arc_heavy" if heavy else "arc_light")
+    game.projectiles.append(dict(src=p, strike={"weapon": "arc", "data": d},
+                                 x=x, y=y, vx=dx*d["speed"], vy=dy*d["speed"],
+                                 r=d["radius"], life=d["life"], color=color, style="arc"))
+
+
+def advance_arc(game, shot, dt):
+    """Sweep to the nearest wall or living target; fast bolts cannot tunnel."""
+    start = round(shot["x"]), round(shot["y"])
+    travel = min(dt, shot["life"])
+    end = round(shot["x"] + shot["vx"] * travel), round(shot["y"] + shot["vy"] * travel)
+    impact, distance, target = None, float("inf"), None
+    size = shot["r"] * 2
+
+    def consider(rect, enemy=None):
+        nonlocal impact, distance, target
+        line = rect.inflate(size, size).clipline(start, end)
+        if line:
+            x, y = line[0]
+            length = (x - start[0]) ** 2 + (y - start[1]) ** 2
+            if length < distance:
+                impact, distance, target = (x, y), length, enemy
+
+    for wall in game.level.solids:
+        consider(wall)
+    for e in game.enemies:
+        if e.state != "dying":
+            consider(e.rect(), e)
+    if game.boss_active and game.boss is not None and game.boss.state != "dying":
+        consider(game.boss.rect(), game.boss)
+    if impact is not None:
+        shot["x"], shot["y"] = impact
+        if target is not None:
+            _apply_hit(shot["src"], target, game, shot=shot)
+        else:
+            game.fx.impact(*impact, shot["color"], shot["r"] >= 10)
+        return True
+    shot["x"] += shot["vx"] * travel
+    shot["y"] += shot["vy"] * travel
+    shot["life"] -= travel
+    return shot["life"] <= 0
 
 
 def _kill(e, game):
