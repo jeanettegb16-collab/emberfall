@@ -46,6 +46,28 @@ class PixelWorldTests(unittest.TestCase):
         self.assertEqual(len(hud_crops), 1)
         self.assertEqual((g.player.rect(), g.clock, g.player.hp), before)
 
+    def test_atmosphere_noise_wraps_and_plumes_animate(self):
+        from atmosphere import Noise, plumes
+
+        n = Noise(14)
+        for x, y in ((.25, .65), (-.38, 2.75), (6.7, -2.5)):
+            self.assertAlmostEqual(n.fbm(x, y), n.fbm(x + n.size, y + n.size))
+        frames = plumes()
+        self.assertIs(frames, plumes())
+        self.assertEqual(len(frames), 24)
+        for layer in (0, 1):
+            self.assertNotEqual(pg.image.tobytes(frames[0][layer], 'RGBA'),
+                                pg.image.tobytes(frames[10][layer], 'RGBA'))
+
+    def test_passages_overlap_each_macro_boundary(self):
+        from data import AREAS
+
+        self.game.prepare_pixel()
+        strips = self.game._pixel_world.transitions
+        self.assertEqual(len(strips), len(AREAS) - 1)
+        for (left, strip), (boundary, _) in zip(strips, AREAS[1:]):
+            self.assertEqual(left + strip.get_width() // 2, boundary // 2)
+
     def test_regions_and_physical_source_animation(self):
         g = self.game
         with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'):

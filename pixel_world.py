@@ -12,7 +12,8 @@ import pygame as pg
 
 from data import AREAS, ARENA_START, BOSS_X, VIEW_H, VIEW_W, WORLD_W, ROOMS
 from foundry_lighting import pointed, radial, response
-from presentation import AMBIENT, Tungsten
+from presentation import AMBIENT, Tungsten, smooth
+from atmosphere import mist_tile, plume, plumes
 
 SIZE = VIEW_W // 2, VIEW_H // 2
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
@@ -109,9 +110,14 @@ class PixelWorld:
         self.foreground = pg.Surface((WORLD_W//2, SIZE[1]+24), pg.SRCALPHA).convert_alpha()
         self.zones = []
         self.sources = []
+        self.mechanisms = []
         self.region_starts = [x//2 for x, _ in AREAS] + [WORLD_W//2]
         for i, region in enumerate(REGIONS):
             self.zones.append(self.build_zone(i, region))
+        self.transitions = self.build_transitions()
+        plumes()
+        mist_tile(0)
+        mist_tile(1)
         for x in (260, 1040, 1440, 2070, 2575):
             pg.draw.rect(self.foreground, (22,22,25), (x,319,24,2))
         self.build_geometry(level)
@@ -142,6 +148,19 @@ class PixelWorld:
                                    (x,y),(x+19,y+29),(x+29,y+29),(x+29,324)))
             pg.draw.rect(s,shade(haze,.90),(x-4,y+47,7,102))
         if i == 0:
+            # Open courtyard: battlements break the skyline, colossal sentinels frame the road.
+            for x in range(46,w-22,37):
+                y = 96 + rng.randrange(-4,5)
+                pg.draw.rect(s,shade(wall,.75),(x,y,23,44))
+                pg.draw.rect(s,shade(wall,1.1),(x,y,23,3))
+            pg.draw.rect(s,shade(wall,.76),(43,117,w-66,33))
+            for x in (158, 430):
+                c=shade(wall,.72)
+                pg.draw.polygon(s,c,((x-36,307),(x-19,242),(x-18,173),(x-9,163),
+                                      (x-9,145),(x,134),(x+11,145),(x+12,163),(x+23,171),
+                                      (x+25,241),(x+35,307)))
+                pg.draw.line(s,shade(wall,1.35),(x+20,171),(x+25,294),3)
+                texture(s,(x-35,300,72,19),region.material,wall)
             for x,y in ((116,176),(292,152),(486,200),(637,188)):
                 arch(s,x,y,320,46,91,wall,14)
             for x, y in ((30,68),(221,88),(390,109),(583,72)):
@@ -162,11 +181,27 @@ class PixelWorld:
                     pg.draw.ellipse(s,shade(wall,1.15),(x-3,yy,7,10),1)
                 pg.draw.arc(s,shade(wall,1.36),(x-4,y-1,11,13),3.0,6.2,2)
                 gear(s,x,94,12,wall)
+            for x in (82, 296, 507, 717):
+                texture(s,(x-9,232,19,71),'forged_steel',shade(wall,.97))
+                pg.draw.rect(s,shade(wall,1.2),(x-18,223,37,10))
+            pg.draw.rect(s,shade(wall,.56),(32,299,w-64,12))
+            for x in range(36,w-32,16):
+                pg.draw.circle(s,shade(wall,.99),(x,306),4,1)
             # A drive shaft couples the winch's reduction gears and disappears into its housing.
             texture(s,(550,263,132,38),'forged_steel',shade(wall,.7))
             gear(s,586,261,31,wall); gear(s,638,280,23,wall)
+            self.mechanisms.extend(((left+586,261,29,wall,'wheel'),
+                                    (left+638,280,21,wall,'wheel'),
+                                    (left+296,231,16,wall,'piston')))
             pg.draw.rect(s,shade(wall,.72),(641,276,47,8))
         elif i == 2:
+            for x in (134, 359, 625):
+                gear(s,x,62,39,shade(wall,1.27))
+                self.mechanisms.append((left+x,62,36,wall,'wheel'))
+                for dx in (-21,21):
+                    pg.draw.line(s,shade(wall,.58),(x+dx,70),(x+dx,268),4)
+                pg.draw.rect(s,shade(wall,.86),(x-36,239,73,15))
+                pg.draw.line(s,shade(wall,1.4),(x-35,240),(x+36,240),2)
             for x,y in ((48,115),(196,103),(348,120),(527,111),(696,102)):
                 arch(s,x,y,320,31,86,wall,12)
                 pg.draw.rect(s,shade(wall,.73),(x-38,28,9,286))
@@ -198,7 +233,15 @@ class PixelWorld:
                     arch(s,mid,142,320,78,119,tint,16)
                     self.sources.append((left+mid,124,144,(51,65,85),None,'window'))
                 elif key == 'warden':
+                    for x in (mid-151, mid+152):
+                        pg.draw.ellipse(s,(44,35,39),(x-58,52,116,212))
+                        pg.draw.ellipse(s,shade(tint,1.20),(x-57,53,112,209),3)
+                        for y in (93,151,206):
+                            pg.draw.arc(s,shade(tint,.91),(x-56,y,112,35),math.pi,math.tau,5)
+                        pipe(s,[(x,54),(x,22),(x+50,22)],tint)
                     self.chamber(s,BOSS_X//2-left,172,320,98,139,region,i)
+                    for x in (mid-89,mid+93):
+                        self.mechanisms.append((left+x,291,46,tint,'channel'))
                 else:
                     arch(s,mid,201,320,60,84,tint,10)
         # Broken brick and slag collect at the foot of architecture, away from ledge rims.
@@ -208,6 +251,36 @@ class PixelWorld:
                 xx=x+rng.randrange(16)
                 pg.draw.polygon(s,shade(wall,.64+j*.10),((xx,318),(xx+2,yy+j),(xx+7,yy+j+1),(xx+9,318)))
         return s
+
+    def build_transitions(self):
+        """Blend an authored passage over neighboring plates; cache the crossfade."""
+        strips = []
+        half = 90
+        for i, boundary in enumerate(self.region_starts[1:-1]):
+            left, right = self.zones[i:i+2]
+            w, h = half*2, left.get_height()
+            passage = pg.Surface((w,h)).convert()
+            a, b = REGIONS[i:i+2]
+            for x in range(w):
+                f = smooth(x/(w-1))
+                color = tuple(round(k+(m-k)*f) for k,m in zip(a.wall,b.wall))
+                pg.draw.line(passage,shade(color,.57),(x,0),(x,h-1))
+            for j, x in enumerate((37,66,90,115,143)):
+                wall = tuple((k+m)//2 for k,m in zip(a.wall,b.wall))
+                arch(passage,x,146+abs(j-2)*7,321,26,78,shade(wall,.9+j*.065),12)
+            for y in (104,112,274):
+                pg.draw.line(passage,(105,83,65),(0,y),(w-1,y),2)
+            # Both original edges fully disappear inside the recessed doorway.
+            result = pg.Surface((w,h)).convert()
+            result.blit(left,(0,0),(left.get_width()-half,0,half,h))
+            result.blit(right,(half,0),(0,0,half,h))
+            for x in range(w):
+                column = passage.subsurface((x,0,1,h)).copy()
+                alpha = round(255*smooth(min(x,w-1-x)/66))
+                column.set_alpha(alpha)
+                result.blit(column,(x,0))
+            strips.append((boundary-half,result))
+        return strips
 
     def chamber(self,s,x,spring,sill,w,crown,region,index):
         material = 'soot_covered' if index == 1 else 'obsidian'
@@ -271,6 +344,30 @@ class PixelWorld:
             self.sources.append((a,284,56,(79,38,13),None,'torch'))
         pg.draw.line(self.foreground,(194,122,90),(x-12,318),(x+12,318))
 
+    def animate_machinery(self, scene, ox, oy, t):
+        for x, y, size, wall, kind in self.mechanisms:
+            xx, yy = x-ox, y-oy
+            if not -64 < xx < SIZE[0]+64:
+                continue
+            if kind == 'wheel':
+                pg.draw.circle(scene,shade(wall,.55),(xx,yy),size-5)
+                angle = t * (.56 if size > 24 else -.78)
+                for i in range(6):
+                    a = angle + i*math.tau/6
+                    end = (xx+round(math.cos(a)*(size-5)), yy+round(math.sin(a)*(size-5)))
+                    pg.draw.line(scene,shade(wall,1.17),(xx,yy),end,3)
+                pg.draw.circle(scene,shade(wall,1.36),(xx,yy),5,2)
+            elif kind == 'piston':
+                rise = round((1+math.sin(t*2.2))*8)
+                pg.draw.rect(scene,shade(wall,1.17),(xx-4,yy-rise,8,31))
+                pg.draw.rect(scene,shade(wall,.72),(xx-size,yy-rise,2*size,7))
+            else:
+                pg.draw.rect(scene,(44,29,28),(xx-size,yy-3,size*2,12))
+                for i in range(10):
+                    u = (i*11+int(t*18)) % (size*2-7)
+                    shade_ = (171+i*6,62+i*5,24)
+                    pg.draw.line(scene,shade_,(xx-size+u,yy+i%3),(xx-size+u+6,yy+i%3))
+
     def source(self,x,y,r,color,bounds,ox,oy):
         if not (-r<x-ox<SIZE[0]+r and -r<y-oy<SIZE[1]+r): return
         if bounds:
@@ -288,6 +385,10 @@ class PixelWorld:
             a,b=max(ox,left),min(ox+SIZE[0],right)
             if a<b:
                 s.blit(image,(a-ox,-oy),(a-left,0,b-a,image.get_height()))
+        for x, strip in self.transitions:
+            if x < ox+SIZE[0] and x+strip.get_width() > ox:
+                s.blit(strip,(x-ox,-oy))
+        self.animate_machinery(s, ox, oy, t)
         theatrical = lighting != 'original'
         start=max(0,ox)
         if theatrical:
@@ -328,21 +429,13 @@ class PixelWorld:
         for x,y,r,color,bounds,kind in self.sources:
             xx,yy=x-ox,y-oy
             if not -95<xx<SIZE[0]+95 or kind=='window': continue
-            for j in range(3 if kind=='hearth' else 1):
-                phase=t*5+j*2+x
-                cx=xx+(j-1)*13 if kind=='hearth' else xx
-                floor=yy+16 if kind=='hearth' else yy+3
-                height=(28+j*6 if kind=='hearth' else 11)+round(4*math.sin(phase))
-                wiggle=round(4*math.sin(phase*.86))
-                width=9 if kind=='hearth' else 3
-                pg.draw.polygon(s,(178,70,33),((cx-width,floor),(cx-width+1,floor-height//2),
-                                (cx+wiggle,floor-height),(cx+width,floor-7),(cx+width,floor)))
-                pg.draw.polygon(s,(244,141,57),((cx-width//2,floor),(cx+wiggle//2,floor-height//2),(cx+width//2,floor)))
-                pg.draw.line(s,(255,195,97),(cx-1,floor),(cx+2,floor-6))
-            if kind=='hearth':
-                for j in range(3):
-                    drift=round(5*math.sin(t*2+j))
-                    pg.draw.line(s,(198+j*14,68+j*12,32),(xx-27-j*6,yy+19+j),(xx+23+drift+j*7,yy+19+j))
+            if kind == 'hearth':
+                for j in (-1, 0, 1):
+                    plume(s,xx+j*22,yy+19,t+x*.17+j*.45)
+            elif kind == 'torch':
+                # Small practicals are steady coals; large hearths carry the animated plumes.
+                pg.draw.line(s,(224,128,62),(xx-2,yy+1),(xx+2,yy+1),3)
+                pg.draw.line(s,(255,200,106),(xx-1,yy),(xx+1,yy))
         for actor in actors:
             x,y=round(actor.x/2)-ox,round(actor.y/2)-oy
             if -30<x<SIZE[0]+30 and 0<y<SIZE[1] and (actor.on_ground if hasattr(actor,'on_ground') else True):

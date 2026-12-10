@@ -40,12 +40,15 @@ class Audio:
         self.vol_sfx = 0.8
         self.mute_music = False
         self.mute_sfx = False
+        self._ambience = []
+        self._ambience_level = None
         try:
             import pygame
             if not pygame.mixer.get_init():
                 pygame.mixer.init(SR, -16, 1, 512, allowedchanges=0)
             self.ok = True
             self._build()
+            self._build_ambience(pygame.mixer)
         except Exception:
             self.ok = False
 
@@ -136,6 +139,52 @@ class Audio:
                     if start + i < n:
                         out[start + i] += hat[i % len(hat)] * .12 * (1 - i / (.03 * SR))
         self.music = _sound(out)
+
+    def _build_ambience(self, mixer):
+        """Quiet environmental beds on reserved channels; not part of the music loop."""
+        from data import AREAS
+
+        count = len(AREAS)
+        mixer.set_num_channels(mixer.get_num_channels() + count)
+        mixer.set_reserved(count)
+        for i, (low, upper, sway, hiss) in enumerate(((47,79,4,.28), (61,113,8,.12),
+                                                      (39,149,3,.33), (53,91,6,.39))):
+            rng = random.Random(560+i)
+            knots = [rng.uniform(-1,1) for _ in range(256)]
+
+            def sample(t, p):
+                k = p * len(knots)
+                f = k % 1
+                f = f*f*(3-2*f)
+                j = int(k)
+                air = knots[j]*(1-f)+knots[(j+1)%len(knots)]*f
+                pulse = .65+.35*math.sin(math.tau*sway*t)
+                return pulse*(.30*math.sin(math.tau*low*t)+.09*math.sin(math.tau*upper*t)) + air*hiss
+
+            channel = mixer.Channel(i)
+            channel.set_volume(0)
+            channel.play(_sound(_gen(2, sample)), loops=-1)
+            channel.set_volume(0)
+            self._ambience.append(channel)
+
+    def update_ambience(self, x=None):
+        from data import AREAS
+
+        if not self._ambience:
+            return
+        gain = 0.0 if self.mute_sfx or x is None else self.vol_sfx * .085
+        x = 0 if x is None else x
+        weights = [1.0, 0.0, 0.0, 0.0]
+        for i, (boundary, _) in enumerate(AREAS[1:]):
+            f = max(0., min(1., (x-boundary+180)/360))
+            f = f*f*(3-2*f)
+            weights[i] -= f
+            weights[i+1] += f
+        levels = tuple(round(gain*w, 4) for w in weights)
+        if levels != self._ambience_level:
+            for channel, level in zip(self._ambience, levels):
+                channel.set_volume(level)
+            self._ambience_level = levels
 
     # ------------------------------------------------------------- control --
     def sfx(self, name):

@@ -6,7 +6,8 @@ import random
 
 import pygame as pg
 
-from data import BOSS_X, VIEW_H, VIEW_W, WORLD_W
+from data import AREAS, BOSS_X, VIEW_H, VIEW_W, WORLD_W
+from atmosphere import drifting_mist
 
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
 AMBIENT = (96, 113, 144)
@@ -94,6 +95,18 @@ class Tungsten:
         self.direct.fill(AMBIENT)
         self.air.fill((0, 0, 0))
         self.dust = []
+        self.scatter = pg.Surface(size).convert()
+        self.density = pg.Surface(size).convert()
+        self.fog_profile = pg.Surface((atlas[0], 1)).convert()
+        self.fog_view = pg.Surface((size[0], 1)).convert()
+        self.fog_gain = pg.Surface(size).convert()
+        strengths = (202, 238, 172, 255)
+        for x in range(atlas[0]):
+            density = strengths[0]
+            for i, (boundary, _) in enumerate(AREAS[1:]):
+                density += (strengths[i+1]-strengths[i]) * smooth((x-boundary/2+90)/180)
+            value = round(density)
+            self.fog_profile.set_at((x,0),(value,value,value))
         geometry = [pg.Rect(r.x//2, r.y//2, r.w//2, r.h//2) for r in (*level.solids, *level.oneways)]
         rng = random.Random(294)
         for x, y, floor, width, strength in LAMPS:
@@ -122,14 +135,6 @@ class Tungsten:
                  (x+21*facing,height-12),(x+8*facing,height),(x,height+7)]
             pg.draw.polygon(s,(17,17,25,216),p)
             pg.draw.lines(s,(61,53,56,135),False,p[1:5],2)
-        # Separate cold strata behind the fixtures, not a screen-space veil.
-        self.haze = pg.Surface(atlas).convert()
-        self.haze.fill((0, 0, 0))
-        for x in range(80, atlas[0], 155):
-            y = rng.randrange(144, 303)
-            w = rng.randrange(100, 310)
-            for i, color in enumerate(((4,7,13),(5,9,17),(6,10,19))):
-                pg.draw.ellipse(self.haze, color, (x-w//2+i*12, y+i*4, w-i*24, 29-i*8))
         self.landmarks()
 
     def landmarks(self):
@@ -171,8 +176,18 @@ class Tungsten:
         surf.blit(atlas, (clip.x-ox,clip.y-oy), clip, special_flags=flags)
 
     def atmosphere(self, scene, ox, oy, t):
-        self.visible(scene, self.haze, ox, oy, ADD)
-        self.visible(scene, self.air, ox, oy, ADD)
+        self.density.fill((0, 0, 0))
+        drifting_mist(self.density, ox, oy, t)
+        self.fog_view.fill((202, 202, 202))
+        self.visible(self.fog_view, self.fog_profile, ox, 0)
+        pg.transform.scale(self.fog_view, self.size, self.fog_gain)
+        self.density.blit(self.fog_gain, (0, 0), special_flags=MUL)
+        scene.blit(self.density, (0, 0), special_flags=ADD)
+        self.density.fill((187, 180, 167), special_flags=ADD)
+        self.scatter.fill((0, 0, 0))
+        self.visible(self.scatter, self.air, ox, oy)
+        self.scatter.blit(self.density, (0, 0), special_flags=MUL)
+        scene.blit(self.scatter, (0, 0), special_flags=ADD)
         for x, y, floor, width, f, slope, phase, shadow in self.dust:
             if x + width < ox or x - width >= ox+self.size[0]:
                 continue

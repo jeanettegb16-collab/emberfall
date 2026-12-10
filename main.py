@@ -925,6 +925,7 @@ def main():
             if game.state in ("settings",):
                 pass
             game.update(dt)
+            audio.update_ambience(game.player.x if game.state == 'play' else None)
             game.render(screen)
             pygame.display.flip()
             game.inp.end_frame()
