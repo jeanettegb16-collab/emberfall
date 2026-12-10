@@ -306,6 +306,22 @@ class ReleaseCorrections(unittest.TestCase):
         self.assertIs(self.game._pixel_world, built)
 
     # -------------------------------------------------------------- save ---
+    def test_crt_choice_persists_without_altering_progress(self):
+        with patch.dict(os.environ, EMBERFALL_CRT=''):
+            game = Game(self.game.audio, self.game.fonts)
+            self.assertEqual(game.crt_style, 'subtle')
+            game.new_game()
+            self.assertTrue(game.save_now())
+            snapshot = savegame.SAVE_PATH.read_bytes()
+            settings = hud.SettingsScreen(game.audio, game)
+            settings.handle('up')
+            settings.handle('right')
+            self.assertEqual(game.crt_style, 'strong')
+            self.assertEqual(Game(game.audio, game.fonts).crt_style, 'strong')
+            settings.mouse_down(*settings.crt_row().center)
+            self.assertEqual(savegame.load_crt(), 'off')
+            self.assertEqual(savegame.SAVE_PATH.read_bytes(), snapshot)
+
     def test_invalid_saves_are_rejected_and_never_enable_continue(self):
         payloads = ['[]', '7', '"gate"', 'null', '{}', '{"sparks": 5}',
                     '{"sparks": "5", "hp": 1, "upgrades": {}, "relics": [],'

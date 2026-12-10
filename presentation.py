@@ -207,6 +207,19 @@ def crt_mask(style):
     return mask
 
 
-def finish(screen, style):
-    if style != 'off':
-        screen.blit(crt_mask(style), (0,0), special_flags=MUL)
+@lru_cache(maxsize=2)
+def halation_buffers(size):
+    return (pg.Surface((VIEW_W//8, VIEW_H//8)).convert(), pg.Surface(size).convert())
+
+
+def finish(screen, style, native):
+    if style == 'off':
+        return
+    low, bloom = halation_buffers(screen.get_size())
+    # Extract hot pixels before softening; only the halo is blurred.
+    pg.transform.smoothscale(native, low.get_size(), low)
+    low.fill((138, 141, 150), special_flags=pg.BLEND_RGB_SUB)
+    low.fill((145, 104, 87) if style == 'strong' else (79, 62, 57), special_flags=MUL)
+    pg.transform.smoothscale(low, screen.get_size(), bloom)
+    screen.blit(bloom, (0,0), special_flags=ADD)
+    screen.blit(crt_mask(style), (0,0), special_flags=MUL)

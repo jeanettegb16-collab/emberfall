@@ -260,8 +260,10 @@ class ControlsScreen:
 class SettingsScreen:
     SLIDER_W = 300
 
-    def __init__(self, audio):
+    def __init__(self, audio, game=None):
         self.audio = audio
+        self.game = game
+        self._display_error = False
         self._focus = 0
         self._drag = None          # row currently being dragged with the mouse
 
@@ -285,7 +287,23 @@ class SettingsScreen:
             a.vol_sfx = vol
         a.apply_volumes()
 
+    @staticmethod
+    def crt_row():
+        return pygame.Rect(VIEW_W // 2 - 200, VIEW_H // 2 + 72, 400, 30)
+
+    def cycle_crt(self, direction):
+        from presentation import CRT
+        import savegame
+
+        choice = CRT[(CRT.index(self.game.crt_style) + direction) % len(CRT)]
+        self.game.crt_style = choice
+        self._display_error = not savegame.save_crt(choice)
+        return 'ui'
+
     def mouse_down(self, x, y):
+        if self.game is not None and self.crt_row().collidepoint(x, y):
+            self._focus = 2
+            return self.cycle_crt(1)
         for i, (_, grab) in enumerate(self._slider_rects()):
             if grab.collidepoint(x, y):
                 self._drag = i
@@ -308,6 +326,8 @@ class SettingsScreen:
 
     def handle(self, key):
         a = self.audio
+        if self._focus == 2 and key in ('left', 'right', 'confirm'):
+            return self.cycle_crt(-1 if key == 'left' else 1)
         if key == "left":
             if self._focus == 0:
                 a.vol_music = max(0, a.vol_music - .1)
@@ -323,7 +343,7 @@ class SettingsScreen:
             a.apply_volumes()
             return "ui"
         if key in ("up", "down"):
-            self._focus = 1 - self._focus
+            self._focus = (self._focus + (1 if key == "down" else -1)) % (3 if self.game is not None else 2)
             return "ui"
         if key == "confirm":
             if self._focus == 0:
@@ -336,7 +356,7 @@ class SettingsScreen:
 
     def draw(self, surf, fonts):
         w, h = 480, 300
-        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h)
+        panel(surf, VIEW_W // 2 - w // 2, VIEW_H // 2 - h // 2, w, h + (66 if self.game is not None else 0))
         surf.blit(fonts.l.render("Settings", True, (255, 210, 140)),
                   (VIEW_W // 2 - 60, VIEW_H // 2 - h // 2 + 18))
         a = self.audio
@@ -352,9 +372,15 @@ class SettingsScreen:
             hx = int(x0 + self.SLIDER_W * max(0.0, min(1.0, vol)))
             pygame.draw.rect(surf, (235, 230, 245) if not mute else (120, 116, 130),
                              (hx - 3, y + 26, 6, 20), border_radius=2)
-        hint = fonts.s.render("Up/Down select  drag or Left/Right volume  Enter mute  Esc back",
+        if self.game is not None:
+            row = self.crt_row()
+            prefix = '> ' if self._focus == 2 else '   '
+            surf.blit(fonts.m.render(prefix + 'CRT: ' + self.game.crt_style.title(), True, (242,209,156)), row)
+            if self._display_error:
+                surf.blit(fonts.s.render('Could not save display preference', True, (255,154,110)), (row.x, row.bottom))
+        hint = fonts.s.render("Up/Down select | Left/Right adjust | Enter change | Esc back",
                               True, (150, 145, 160))
-        surf.blit(hint, (VIEW_W // 2 - hint.get_width() // 2, VIEW_H // 2 + h // 2 - 30))
+        surf.blit(hint, (VIEW_W // 2 - hint.get_width() // 2, VIEW_H // 2 + h // 2 - 30 + (66 if self.game is not None else 0)))
 
 
 class ForgeScreen:

@@ -84,9 +84,7 @@ def _discard(tmp):
             pass
 
 
-def save(data: dict) -> bool:
-    """Atomic write; the previous save survives any failure."""
-    path = Path(SAVE_PATH)
+def _atomic_write(path, data):
     payload = json.dumps(data, indent=1)
     tmp = None
     try:
@@ -100,8 +98,28 @@ def save(data: dict) -> bool:
     except OSError:
         _discard(tmp)
         return False
+    return True
+
+
+def save(data: dict) -> bool:
+    if not _atomic_write(Path(SAVE_PATH), data):
+        return False
     _cache["key"] = None
     return True
+
+
+def load_crt():
+    path = Path(SAVE_PATH).with_name('display.json')
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 'subtle'
+    value = data.get('crt') if isinstance(data, dict) else None
+    return value if value in ('off', 'subtle', 'strong') else 'subtle'
+
+
+def save_crt(style):
+    return _atomic_write(Path(SAVE_PATH).with_name('display.json'), {'crt': style})
 
 
 def _read():

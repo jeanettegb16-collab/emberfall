@@ -11,7 +11,7 @@ run.bat
 
 Install the dependency once, then double-click `run.bat` or run `python main.py` from the project. The game opens at 1280×720 and targets 60 FPS. The pixel renderer prepares its cached world on the title's **Preparing the ash road** screen, before you take control.
 
-- `run.bat off` or `run.bat strong` selects a different CRT preset. The default is `subtle`; text and menus stay sharp in every preset.
+- Choose **Settings > CRT** from the title or pause menu. Subtle is the default; Off and Strong are also available. Your selection persists separately from game progress in `display.json`. `run.bat off` and `run.bat strong` supply a startup override.
 - When running Python directly, set `EMBERFALL_CRT=off|subtle|strong` (choose one value). For visual comparison use `EMBERFALL_LIGHTING=original|directional|atmospheric`; the pixel default is `atmospheric`.
 
 ## Play

@@ -114,6 +114,8 @@ class Game:
         self._pause_notice = None
         self._save_warning_until = 0
         self._pixel_world = None
+        from presentation import CRT, preset
+        self.crt_style = preset('EMBERFALL_CRT', None, CRT, savegame.load_crt())
 
     # ---------------------------------------------------------- lifecycle --
     def new_game(self):
@@ -237,9 +239,8 @@ class Game:
         self._pixel_world = PixelWorld(self.level)
         self._actor_layer = pygame.Surface((VIEW_W, VIEW_H), pygame.SRCALPHA)
         self._pixel_actors = pygame.Surface(SIZE, pygame.SRCALPHA)
-        from presentation import CRT, crt_mask, preset
-        selected = preset('EMBERFALL_CRT', None, CRT, 'subtle')
-        if selected != 'off':
+        from presentation import crt_mask
+        for selected in ('subtle', 'strong'):
             crt_mask(selected)
         return True
 
@@ -568,7 +569,7 @@ class Game:
             elif name == "Controls":
                 self.state = "controls"
             elif name == "Settings":
-                self.settings = hud.SettingsScreen(self.audio)
+                self.settings = hud.SettingsScreen(self.audio, self)
                 self.state = "settings"
             elif name == "Quit":
                 pygame.event.post(pygame.Event(pygame.QUIT))
@@ -614,7 +615,7 @@ class Game:
             elif name == "Controls":
                 self.sub = hud.ControlsScreen()
             elif name == "Settings":
-                self.sub = hud.SettingsScreen(self.audio)
+                self.sub = hud.SettingsScreen(self.audio, self)
             elif name.startswith("Save"):
                 if self.save_now():
                     self._to_menu()
@@ -646,7 +647,7 @@ class Game:
         from presentation import CRT, LIGHTING, finish, preset
         from pixel_world import SIZE
         lighting = preset('EMBERFALL_LIGHTING', lighting, LIGHTING, 'atmospheric')
-        crt = preset('EMBERFALL_CRT', crt, CRT, 'subtle')
+        crt = preset('EMBERFALL_CRT', self.crt_style if crt is None else crt, CRT, 'subtle')
         self.prepare_pixel()
         surf = self._actor_layer
         surf.fill((0, 0, 0, 0))
@@ -689,7 +690,7 @@ class Game:
             self._pixel_actors.blit(world.actor_field, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         native.blit(self._pixel_actors, (0, 0))
         pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
-        finish(output, crt)
+        finish(output, crt, native)
         surf = output
         hud.draw_hud(surf, self, self.fonts, pixel=True)
         if self.state == "play" and self.clock < self._save_warning_until:
