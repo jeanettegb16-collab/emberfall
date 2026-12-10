@@ -29,6 +29,8 @@ def draw_hud(surf, g, fonts, pixel=False):
     surf.blit(fonts.s.render(f"HP {p.hp}/{p.max_hp}", True, (255, 230, 230)), (32, 19))
     # stamina
     bar(surf, 24, 46, 200, 12, p.stamina / p.max_stamina, (120, 190, 220))
+    if p.guarding:
+        surf.blit(fonts.s.render("GUARD", True, (255, 192, 106)), (234, 43))
     # sparks currency
     pygame.draw.circle(surf, (255, 190, 60), (34, 82), 7)
     surf.blit(fonts.m.render(f"{p.sparks}", True, (255, 220, 140)), (48, 70))
@@ -38,7 +40,7 @@ def draw_hud(surf, g, fonts, pixel=False):
     for i, k in enumerate(WEAPON_ORDER):
         c = WEAPONS[k]["color"] if i == p.weapon_idx else (80, 76, 90)
         pygame.draw.rect(surf, c, (24 + i * 34, 122, 28, 6), border_radius=2)
-    surf.blit(fonts.s.render("[L] switch", True, (150, 145, 160)), (130, 112))
+    surf.blit(fonts.s.render("[E] cycle", True, (150, 145, 160)), (130, 112))
     # combo counter
     if p.combo >= 2:
         scale = min(1.4, 1 + .1 * max(0, p.combo_t - 1.7) * 10)
@@ -148,14 +150,14 @@ def panel(surf, x, y, w, h):
 
 
 CONTROLS_TEXT = [
-    "A / D or Arrows ....... move",
-    "W / Space / Up ........ jump (hold = higher, again in air = double jump)",
-    "Shift .................. dodge (stamina, brief invulnerability)",
-    "J ........................ light attack (chain combos)",
-    "K ........................ heavy / special attack",
-    "L or Tab ............... switch weapon   (1/2/3 direct)",
-    "E ........................ rest at brazier (checkpoint + save)",
-    "Esc ..................... pause; Forge upgrades cost sparks",
+    "A / D or Left / Right - move",
+    "W / Space - jump (hold for height; press again to double jump)",
+    "S - crouch or drop through a catwalk",
+    "Left click - light   /   Ctrl + left click - heavy",
+    "Hold right click - frontal guard (uses stamina on impact)",
+    "Shift - dodge   /   E - cycle weapon   /   1-3 - select weapon",
+    "F - rest at a brazier (checkpoint + save)",
+    "Esc - pause; Forge upgrades cost sparks",
 ]
 
 

@@ -27,6 +27,8 @@ class Player:
         self.on_ground = True       # the gate spawn already stands on the floor
         self.coyote = 0.0
         self.jump_buf = 0.0
+        self.guarding = self.crouching = False
+        self.drop_top = None
         self.jumps = 0            # air jumps used since last landing (double jump)
         self.hp = self.max_hp = 100
         self.stamina = self.max_stamina = 100
@@ -69,7 +71,8 @@ class Player:
         return pygame.Rect(int(self.x - self.hw), int(self.y - self.hh), self.hw * 2, self.hh)
 
     def hurtbox(self):
-        return pygame.Rect(int(self.x - self.hw + 4), int(self.y - self.hh + 6), self.hw * 2 - 8, self.hh - 6)
+        h = self.hh - (19 if self.crouching else 6)
+        return pygame.Rect(int(self.x - self.hw + 4), int(self.y - h), self.hw * 2 - 8, h)
 
     # ------------------------------------------------------------- attacks --
     @property
@@ -135,8 +138,22 @@ class Player:
         if self.combo_t <= 0:
             self.combo = 0
 
+        guarding = "block" in inp.held
+        free = self.atk is None and self.dash_t <= 0 and self.hurt_t <= 0
+        self.guarding = guarding and free and self.on_ground and self.stamina > 0
+        self.crouching = (not guarding and free and self.on_ground and "crouch" in inp.held)
+        if self.crouching and inp.take("crouch", .14, now):
+            self.drop_top = g.level.oneway_under(self)
+            if self.drop_top is not None:
+                self.on_ground = self.crouching = False
+                self.coyote = 0
+                self.vy = max(self.vy, 110)
+        if guarding:
+            self.jump_buf = 0
+            self.dash_jump = False
+
         # jump buffering (press event sets jump_buf)
-        jump_pressed = inp.take("jump", .12, now)
+        jump_pressed = not guarding and inp.take("jump", .12, now)
         jumped = False
         if self.dash_t > 0:
             # Retain the press until the dash releases vertical movement.
@@ -152,6 +169,10 @@ class Player:
             self.vy = -320                       # variable jump height
 
         intent = int("right" in inp.held) - int("left" in inp.held)
+        if (guarding or self.crouching) and intent and free:
+            self.facing = intent
+        if self.crouching or (guarding and self.on_ground):
+            intent = 0
         walking = False
         atk = self.atk
         if atk is not None:
@@ -209,7 +230,7 @@ class Player:
                     self.facing = intent
                 walking = True
                 # dash
-                if inp.take("dash", .15, now) and not jumped and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
+                if not guarding and inp.take("dash", .15, now) and not jumped and self.dash_cd <= 0 and self.stamina >= self.dash_cost():
                     self.stamina -= self.dash_cost()
                     self.facing = intent or self.facing
                     walking = False
@@ -219,7 +240,7 @@ class Player:
                     self.invuln = max(self.invuln, .2)
                     g.audio.sfx("dash")
                     g.fx.sparks(self.x - self.facing * 14, self.y - 20, (200, 220, 255), 6)
-            if self.hurt_t <= 0 and self.dash_t <= 0:
+            if not guarding and self.hurt_t <= 0 and self.dash_t <= 0:
                 requested = None
                 for i in range(len(WEAPON_ORDER)):
                     if inp.take(f"w{i}", .25, now):
@@ -245,6 +266,10 @@ class Player:
         start_x = self.x
         self.vy = min(1400, self.vy + GRAVITY * dt) if self.dash_t <= 0 else self.vy
         self.on_ground, _ = g.level.move_entity(self, dt)
+        if self.drop_top is not None and self.y > self.drop_top + 2:
+            self.drop_top = None
+        if not self.on_ground or self.atk or self.dash_t > 0:
+            self.guarding = self.crouching = False
         if self.on_ground:
             self.coyote = .09
             self.jumps = 0
@@ -253,7 +278,7 @@ class Player:
                 g.audio.sfx("land")
                 g.fx.sparks(self.x, self.y, (150, 140, 160), 5)
         self._was_air = not self.on_ground
-        if walking and was_ground and self.on_ground:
+        if walking and was_ground and self.on_ground and not (self.guarding or self.crouching):
             old_phase = self.walk_phase
             self.walk_phase += abs(self.x - start_x) / STEP_LENGTH
             if int(self.walk_phase + .75) != int(old_phase + .75):
@@ -268,7 +293,7 @@ class Player:
 
     # -------------------------------------------------------------- drawing --
     def draw(self, surf, cam, time, pixel=False):
-        if not pixel and self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
+        if not pixel and not self.guarding and self.invuln > 0 and int(time * 20) % 2 == 0 and self.hurt_t <= 0:
             return  # original renderer's i-frame blink
         ox, oy = cam.offset()
         x = int(self.x - ox)
@@ -286,6 +311,7 @@ class Player:
                 strike_trail(surf,x,y,f,self.atk)
             place(surf, knight(pose, self.wkey, f), x, y)
             return
+        crouch_y = y + 12 if self.crouching else y
         walk = math.sin(self.walk_phase * math.pi) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
         air = not self.on_ground
         # legs
@@ -297,12 +323,14 @@ class Player:
             pygame.draw.rect(surf, lc, (x - 10 + int(walk * 5), y - 22, 8, 22))
             pygame.draw.rect(surf, lc, (x + 3 - int(walk * 5), y - 22, 8, 22))
         # torso
-        pygame.draw.rect(surf, (92, 78, 96), (x - 11, y - 46, 22, 26), border_radius=5)
-        pygame.draw.rect(surf, (140, 110, 90), (x - 11, y - 34, 22, 4))  # belt
+        pygame.draw.rect(surf, (92, 78, 96), (x - 11, crouch_y - 46, 22, 26), border_radius=5)
+        pygame.draw.rect(surf, (140, 110, 90), (x - 11, crouch_y - 34, 22, 4))  # belt
         # head + visor
-        pygame.draw.circle(surf, (110, 96, 116), (x + f * 2, y - 52), 8)
-        pygame.draw.rect(surf, WEAPONS[self.wkey]["color"], (x + f * 2 - 4, y - 55, 9, 3))
+        pygame.draw.circle(surf, (110, 96, 116), (x + f * 2, crouch_y - 52), 8)
+        pygame.draw.rect(surf, WEAPONS[self.wkey]["color"], (x + f * 2 - 4, crouch_y - 55, 9, 3))
         # weapon arm
+        if self.guarding:
+            pygame.draw.line(surf, (220, 165, 91), (x + f * 19, y - 16), (x + f * 23, y - 48), 3)
         ang = 0.4
         if self.atk:
             a = self.atk

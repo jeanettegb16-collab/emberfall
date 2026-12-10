@@ -10,11 +10,12 @@ os.environ.setdefault('SDL_VIDEODRIVER', 'dummy')
 os.environ.setdefault('SDL_AUDIODRIVER', 'dummy')
 import pygame as pg
 
+import combat
 import hud
 from data import WORLD_W
 from hud import Fonts, rank_badges
 from level import camera_shake, make_camera
-from main import Game, main as sdl_main
+from main import Game, dispatch_input, main as sdl_main
 import savegame
 from test_level_progression import run_route, step
 
@@ -138,6 +139,67 @@ class ReleaseCorrections(unittest.TestCase):
         self.assertEqual(top_speed, 430)
         self.assertEqual(recovery[-1], 0)
         self.assertEqual(self.game.audio.sfx.call_args_list.count(unittest.mock.call('step')), before)
+
+    def test_mouse_chord_is_exclusive_and_releases_original_action(self):
+        self.game.new_game()
+        keys, buttons = set(), {}
+        def send(kind, **args):
+            dispatch_input(self.game, pg.event.Event(kind, args), keys, buttons)
+
+        send(pg.KEYDOWN, key=pg.K_LCTRL)
+        send(pg.MOUSEBUTTONDOWN, button=1, pos=(600, 100))
+        self.assertNotIn('light', self.game.inp.buf)
+        self.game.update(1 / 60)
+        self.assertEqual(self.game.player.atk['kind'], 'heavy')
+        send(pg.KEYUP, key=pg.K_LCTRL)
+        send(pg.MOUSEBUTTONUP, button=1, pos=(600, 100))
+        self.assertNotIn('heavy', self.game.inp.held)
+        send(pg.MOUSEBUTTONDOWN, button=1, pos=(600, 100))
+        self.assertIn('light', self.game.inp.held)
+        send(pg.WINDOWFOCUSLOST)
+        self.assertFalse(self.game.inp.held or self.game.inp.buf or keys or buttons)
+
+    def test_guard_suppresses_competing_actions_and_covers_only_front(self):
+        self.game.new_game()
+        p = self.game.player
+        keys, buttons = set(), {}
+        def send(kind, **args):
+            dispatch_input(self.game, pg.event.Event(kind, args), keys, buttons)
+
+        send(pg.MOUSEBUTTONDOWN, button=3, pos=(700, 400))
+        send(pg.MOUSEBUTTONDOWN, button=1, pos=(700, 400))
+        for key in (pg.K_w, pg.K_LSHIFT, pg.K_e):
+            send(pg.KEYDOWN, key=key)
+        self.game.update(1 / 60)
+        self.assertTrue(p.guarding and p.on_ground)
+        self.assertIsNone(p.atk)
+        self.assertEqual((p.weapon_idx, p.dash_t > 0), (0, False))
+        hit = p.rect()
+        self.assertTrue(combat.enemy_hit_player(self.game, Mock(x=p.x + 5), 18, hit))
+        self.assertEqual(p.hp, p.max_hp)
+        self.assertLess(p.stamina, p.max_stamina)
+        p.invuln = 0
+        self.assertTrue(combat.enemy_hit_player(self.game, Mock(x=p.x + 5), 18, hit, incoming=-10))
+        self.assertLess(p.hp, p.max_hp)
+        send(pg.MOUSEBUTTONUP, button=3, pos=(700, 400))
+        self.game.update(1 / 60)
+        self.assertIsNone(p.atk)
+
+    def test_s_crouches_on_solid_and_drops_oneway_without_recatch(self):
+        self.game.new_game()
+        p = self.game.player
+        step(self.game, {'crouch'})
+        self.assertTrue(p.crouching and p.on_ground)
+        self.assertLess(p.hurtbox().height, p.rect().height)
+        step(self.game, set())
+        p.x, p.y = 2000., 476.99
+        step(self.game, {'crouch'})
+        self.assertFalse(p.on_ground)
+        self.assertGreater(p.y, 477)
+        for _ in range(40):
+            step(self.game, {'crouch'})
+        self.assertTrue(p.crouching and p.on_ground)
+        self.assertAlmostEqual(p.y, 639.99)
 
     # ------------------------------------------------------------ camera ---
     def test_continue_at_the_furnace_opens_with_the_camera_on_the_player(self):

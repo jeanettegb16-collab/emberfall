@@ -23,12 +23,15 @@ KEYMAP = {
     pygame.K_a: "left", pygame.K_LEFT: "left",
     pygame.K_d: "right", pygame.K_RIGHT: "right",
     pygame.K_w: "jump", pygame.K_SPACE: "jump", pygame.K_UP: "jump",
-    pygame.K_j: "light", pygame.K_k: "heavy",
+    pygame.K_s: "crouch",
     pygame.K_LSHIFT: "dash", pygame.K_RSHIFT: "dash",
-    pygame.K_l: "switch", pygame.K_TAB: "switch",
+    pygame.K_e: "switch",
     pygame.K_1: "w0", pygame.K_2: "w1", pygame.K_3: "w2",
-    pygame.K_e: "interact",
+    pygame.K_f: "interact",
 }
+
+
+GUARD_LOCKED = frozenset({"jump", "light", "heavy", "dash", "switch", "interact", "crouch", "w0", "w1", "w2"})
 
 
 class Input:
@@ -253,7 +256,7 @@ class Game:
             # checkpoint prompt + rest
             for i, c in enumerate(self.level.checkpoints):
                 if abs(p.x - c["x"]) < 56 and abs(p.y - c["y"]) < 40:
-                    self.prompts.append("E  Rest: heal, refill stamina, and save your checkpoint")
+                    self.prompts.append("F  Rest: heal, refill stamina, and save your checkpoint")
                     if self.inp.take("interact", .3, now) and p.on_ground and p.atk is None:
                         p.hp = p.max_hp
                         p.stamina = p.max_stamina
@@ -341,7 +344,7 @@ class Game:
                     hb = pygame.Rect(int(pr["x"] - pr["r"]), int(pr["y"] - pr["r"]), pr["r"] * 2, pr["r"] * 2)
                     if hb.colliderect(p.hurtbox()):
                         import combat
-                        combat.enemy_hit_player(self, pr["src"], pr["dmg"], hb)
+                        combat.enemy_hit_player(self, pr["src"], pr["dmg"], hb, incoming=-pr["vx"])
                         dead = True
                 if dead:
                     self.projectiles.remove(pr)
@@ -394,6 +397,8 @@ class Game:
         p.on_ground = False
         p._trail_on = False
         p.dash_jump = False
+        p.guarding = p.crouching = False
+        p.drop_top = None
         p.walk_phase = 0.0
         p.land_pose_t = p.hit_pose_t = 0.0
         p.death_visual_y = None
@@ -419,6 +424,11 @@ class Game:
                 self.sub = None
                 self.audio.sfx("ui")
             else:
+                if keyname == "block":
+                    for action in GUARD_LOCKED:
+                        self.inp.buf.pop(action, None)
+                elif "block" in self.inp.held and keyname in GUARD_LOCKED:
+                    return
                 self.inp.press(keyname, self.clock)
         elif self.state == "pause":
             self._pause_key(keyname, is_down)
@@ -750,6 +760,58 @@ def _shutdown():
     pygame.quit()
 
 
+def dispatch_input(game, ev, down_keys, down_buttons):
+    """Route SDL events; capture the click's action until physical release."""
+    if ev.type == pygame.WINDOWFOCUSLOST:
+        down_keys.clear()
+        down_buttons.clear()
+        game.inp.clear()
+        settings = _settings_screen(game)
+        if settings is not None:
+            settings.mouse_up()
+    elif ev.type == pygame.KEYDOWN:
+        if ev.key in down_keys:
+            return
+        down_keys.add(ev.key)
+        k = KEYMAP.get(ev.key)
+        if game.state != "play" and ev.key in (pygame.K_UP, pygame.K_DOWN):
+            k = "up" if ev.key == pygame.K_UP else "down"
+        if ev.key == pygame.K_ESCAPE:
+            k = "esc"
+        elif ev.key == pygame.K_RETURN:
+            k = "confirm"
+        if k:
+            game.handle_key(k, True)
+    elif ev.type == pygame.KEYUP:
+        down_keys.discard(ev.key)
+        k = KEYMAP.get(ev.key)
+        if k and not any(KEYMAP.get(key) == k for key in down_keys):
+            game.handle_key(k, False)
+    elif ev.type == pygame.MOUSEBUTTONDOWN:
+        if game.state == "play" and ev.button in (1, 3) and ev.button not in down_buttons:
+            ctrl = (pygame.K_LCTRL in down_keys or pygame.K_RCTRL in down_keys
+                    or pygame.key.get_mods() & pygame.KMOD_CTRL)
+            action = "block" if ev.button == 3 else "heavy" if ctrl else "light"
+            down_buttons[ev.button] = action
+            game.handle_key(action, True)
+        elif ev.button == 1:
+            settings = _settings_screen(game)
+            if settings is not None and settings.mouse_down(*ev.pos):
+                game.audio.sfx("ui")
+    elif ev.type == pygame.MOUSEMOTION:
+        settings = _settings_screen(game)
+        if settings is not None and settings.mouse_move(*ev.pos) == "tick":
+            game.audio.sfx("ui")
+    elif ev.type == pygame.MOUSEBUTTONUP:
+        action = down_buttons.pop(ev.button, None)
+        if action is not None:
+            game.handle_key(action, False)
+        if ev.button == 1:
+            settings = _settings_screen(game)
+            if settings is not None:
+                settings.mouse_up()
+
+
 def main():
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
     pygame.mixer.pre_init(22050, -16, 1, 512, allowedchanges=0)
@@ -762,53 +824,15 @@ def main():
     _prewarm(game, screen)
     clock = pygame.time.Clock()
     running = True
-    down_keys = set()   # physically held keys; filters auto-repeat (pygame-ce has no ev.repeat)
+    down_keys, down_buttons = set(), {}
     try:
         while running:
             dt = min(.1, clock.tick(60) / 1000.0)
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     running = False
-                elif ev.type == pygame.WINDOWFOCUSLOST:
-                    down_keys.clear()
-                    game.inp.clear()
-                    s = _settings_screen(game)
-                    if s is not None:
-                        s.mouse_up()          # a drag must not survive losing focus
-                elif ev.type == pygame.KEYDOWN:
-                    if ev.key in down_keys:
-                        continue              # auto-repeat of a held key
-                    down_keys.add(ev.key)
-                    if game.state in ("menu", "pause", "settings") and ev.key in (pygame.K_UP, pygame.K_DOWN):
-                        # menus navigate with Up/Down; during play K_UP is "jump"
-                        k = "up" if ev.key == pygame.K_UP else "down"
-                    else:
-                        k = KEYMAP.get(ev.key)
-                    if k:
-                        game.handle_key(k, True)
-                    elif ev.key == pygame.K_ESCAPE:
-                        game.handle_key("esc", True)
-                    elif ev.key == pygame.K_RETURN:
-                        game.handle_key("confirm", True)
-                elif ev.type == pygame.KEYUP:
-                    down_keys.discard(ev.key)
-                    k = KEYMAP.get(ev.key)
-                    if k and not any(KEYMAP.get(key) == k for key in down_keys):
-                        game.handle_key(k, False)
-                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
-                    s = _settings_screen(game)
-                    if s is not None and s.mouse_down(*ev.pos):
-                        game.audio.sfx("ui")
-                elif ev.type == pygame.MOUSEMOTION:
-                    s = _settings_screen(game)
-                    if s is not None:
-                        r = s.mouse_move(*ev.pos)
-                        if r == "tick":      # audible feedback while dragging
-                            game.audio.sfx("ui")
-                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
-                    s = _settings_screen(game)
-                    if s is not None:
-                        s.mouse_up()
+                else:
+                    dispatch_input(game, ev, down_keys, down_buttons)
             if not running:
                 break                          # never simulate or draw after quit
             # settings/controls screens (from menu) handle keys directly

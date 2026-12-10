@@ -91,7 +91,7 @@ def _kill(e, game):
     game.audio.sfx("boom")
 
 
-def enemy_hit_player(game, e, dmg, box=None):
+def enemy_hit_player(game, e, dmg, box=None, incoming=None):
     """Return whether this hit was accepted (overlap and no invulnerability)."""
     p = game.player
     if game.state not in ("play",) or p.invuln > 0 or p.hp <= 0:
@@ -99,6 +99,15 @@ def enemy_hit_player(game, e, dmg, box=None):
     target = box if box is not None else e.rect()
     if not target.colliderect(p.hurtbox()):
         return False
+    front = (e.x - p.x if incoming is None else incoming) * p.facing > 0
+    guard_cost = max(8, dmg * .85)
+    if p.guarding and p.on_ground and front and p.stamina >= guard_cost:
+        p.stamina -= guard_cost
+        p.invuln = .26
+        game.fx.sparks(p.x + p.facing * 18, p.y - 30, (255, 196, 101), 8)
+        game.audio.sfx("guard_hit")
+        return True
+    p.guarding = False
     mult = (1 - .12 * game.upgrades.get("guard", 0))
     if "ward" in game.relics:
         mult *= .85

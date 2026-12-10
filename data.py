@@ -87,9 +87,9 @@ RELICS = {
 AREAS = [(0, "Ashen Gate"), (1390, "Foundry Ruins"),
          (2990, "Ember Spire"), (4480, "Furnace")]
 SIGNPOSTS = [
-    (120, 640, "A / D  Move   |   Space  Jump   |   Esc  Controls"),
-    (410, 640, "J  Chain light attacks   |   K  Heavy   |   Shift  Dodge"),
-    (665, 640, "Attacks and dodges cost stamina. Let it recover between swings."),
+    (120, 640, "A / D  Move   |   W / Space  Jump   |   S  Crouch / drop"),
+    (410, 640, "LMB  Light   |   Ctrl + LMB  Heavy   |   RMB  Guard"),
+    (665, 640, "Shift  Dodge   |   E  Cycle weapon   |   Esc  Pause"),
     (930, 640, "Hold Jump for height; jump again in air"),
     (1190, 691, "Missed the span? Jump up to the right."),
     (1430, 640, "Upper catwalk: Soot Wing   |   Lower works: armored cache"),

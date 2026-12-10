@@ -69,6 +69,11 @@ class Level:
         self._pre = None
 
     # -------------------------------------------------------------- physics --
+    def oneway_under(self, e):
+        r = e.rect()
+        return next((o.top for o in self.oneways if abs(e.y - o.top) <= 2
+                     and r.right > o.left and r.left < o.right), None)
+
     def move_entity(self, e, dt):
         """Integrate e (x=feet center, y=feet bottom, hw/hh half-width/height,
         vx/vy) against gravity-free geometry. Returns (on_ground, hit_head)."""
@@ -113,7 +118,10 @@ class Level:
                 e.vy = 0
                 r = e.rect()
         if e.vy >= 0 and not on_ground:
+            drop_top = getattr(e, "drop_top", None)
             for o in self.oneways:
+                if o.top == drop_top:
+                    continue
                 # Use the float feet: the integer rect can miss both a
                 # subpixel landing and the snapped height during a dash.
                 if prev_bottom <= o.top + 2 and e.y >= o.top - .01 and r.right > o.left and r.left < o.right:

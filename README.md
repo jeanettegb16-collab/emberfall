@@ -1,6 +1,6 @@
 # EMBERFALL
 
-A keyboard-driven 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. All runtime art and sound are generated locally; review assets are not required to play.
+A keyboard-and-mouse 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. All runtime art and sound are generated locally; review assets are not required to play.
 
 ## Launch on Windows
 
@@ -20,11 +20,13 @@ Install the dependency once, then double-click `run.bat` or run `python main.py`
 | Key | Action |
 |---|---|
 | A / D or Left / Right | Move |
-| W / Space / Up | Jump; hold for height, press again in the air |
+| W / Space | Jump; hold for height, press again in the air |
 | Shift | Dodge; costs stamina and briefly grants invulnerability |
-| J / K | Chain light attacks / heavy attack |
-| L / Tab or 1 / 2 / 3 | Cycle or select a weapon |
-| E | Rest at a brazier: refill health and stamina, set checkpoint, and save |
+| S | Crouch or drop through a catwalk |
+| Left click / Ctrl + left click | Light attack / heavy attack |
+| Right click (hold) | Guard from the front; blocked hits cost stamina |
+| E or 1 / 2 / 3 | Cycle or select a weapon |
+| F | Rest at a brazier: refill health and stamina, set checkpoint, and save |
 | Esc | Pause; open the Forge, Inventory, Controls or Settings |
 | Up / Down, Enter | Navigate and confirm menu choices |
 
