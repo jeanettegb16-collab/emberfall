@@ -91,18 +91,25 @@ RELICS = {
 # Horizontal scene bands and world-space wayfinding markers.
 AREAS = [(0, "Ashen Gate"), (1390, "Foundry Ruins"),
          (2990, "Ember Spire"), (4480, "Furnace Approach")]
-SIGNPOSTS = [
-    (120, 640, "A / D  Move   |   W / Space  Jump   |   S  Crouch / drop"),
-    (410, 640, "LMB  Light   |   Ctrl + LMB  Heavy   |   RMB  Guard"),
-    (665, 640, "Shift  Dodge   |   E  Cycle weapon   |   Esc  Pause"),
-    (930, 640, "Hold Jump for height; jump again in air"),
-    (1190, 691, "Missed the span? Jump up to the right."),
-    (1430, 640, "Upper catwalk: Soot Wing   |   Lower works: armored cache"),
-    (1790, 640, "2  Gearhammer breaks armor   |   1  Cinder Blade   |   3  Twin Sparks"),
-    (2930, 640, "Esc > The Forge: spend sparks on permanent upgrades"),
-    (3195, 640, "Use the cover, or climb to cross above the lane"),
-    (11820, 640, "Furnace ahead: rest now, then punish the Warden when its core opens"),
-]
+# Tutorial bays within the entrance complex; each instruction stays until done or exited.
+TUTORIAL_BAYS = (
+    (0, 360, "move", "A / D - Move through the entrance"),
+    (360, 520, "light", "Left click - Practice a light attack"),
+    (520, 690, "guard", "Hold right click - Brace against frontal attacks"),
+    (690, 890, "heavy", "Ctrl + left click - Commit to a heavy attack"),
+    (890, 1390, "jump", "W / Space - Jump; press again in the air"),
+    (1390, 1680, "dash", "Shift - Dodge through danger"),
+    (4480, 4930, "arc", "4 - Equip the Arc-Caster, aim at the cursor and fire"),
+)
+ROOM_GUIDANCE = {
+    "foundry": "Upper catwalk: dodge relic  /  Lower works: armored cache",
+    "spire": "Climb the catwalks or take cover across the furnace lane",
+    "pumps": "Cross the pump banks to reach the broken lift",
+    "lift": "Follow the suspended platforms; watch the spiked basin",
+    "gallery": "Optional supplies above  /  Press Hall straight ahead",
+    "seal": "Rest at the final brazier, then enter the Furnace",
+    "warden": "Survive the Warden's attacks and strike when its core opens",
+}
 # Height changes and cover matter more than total route length.
 SOLIDS = [
     (-40, 320, 40, 400),                     # world boundary behind the gate

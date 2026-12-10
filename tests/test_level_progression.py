@@ -159,6 +159,38 @@ class LevelProgression(unittest.TestCase):
         self.assertFalse(any(getattr(e, 'gate_room', None) == key for e in self.game.enemies))
         self.assertEqual(self.game.level.bulkheads[ENCOUNTERS[1][0]]['open'], 0)
 
+    def test_context_instructions_persist_until_completed_or_left(self):
+        self.game.new_game()
+        for _ in range(240):
+            step(self.game, set())
+        self.assertIn('A / D', self.game.objective[0])
+        for _ in range(8):
+            step(self.game, {'right'})
+        self.assertIn('move', self.game.tutorial_done)
+        self.assertIsNone(self.game.objective)
+        self.game.player.x = 400
+        step(self.game, set())
+        self.assertIn('Left click', self.game.objective[0])
+        self.game.player.x = 560
+        step(self.game, set())
+        self.assertIn('right click', self.game.objective[0])
+
+    def test_combat_objective_updates_counts_and_announces_open_exit(self):
+        self.game.new_game()
+        key, x, roster = ENCOUNTERS[0]
+        self.game.player.x = x - 250
+        step(self.game, set())
+        self.assertIn('0/3', self.game.objective[0])
+        targets = [e for e in self.game.enemies if getattr(e, 'gate_room', None) == key]
+        targets[0].state = 'dying'
+        step(self.game, set())
+        self.assertIn('1/3', self.game.objective[0])
+        for e in targets[1:]:
+            e.state = 'dying'
+        for _ in range(45):
+            step(self.game, set())
+        self.assertEqual(self.game.objective, ('Exit unlocked', 'Proceed through the bulkhead', x))
+
     def test_legacy_save_checkpoints_restore_on_safe_ground(self):
         expected = ('gate', 'gate', 'shrine', 'shrine', 'furnace', 'furnace')
         for index, checkpoint_id in enumerate(expected):

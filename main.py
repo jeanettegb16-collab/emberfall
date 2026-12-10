@@ -11,7 +11,7 @@ import combat
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import (VIEW_W, VIEW_H, WORLD_W, WEAPONS, GROUND_Y, BOSS_X, ARENA_START,
-                  LEGACY_CHECKPOINTS, SIGNPOSTS, WEAPON_ORDER, ENCOUNTERS)
+                  LEGACY_CHECKPOINTS, TUTORIAL_BAYS, ROOM_GUIDANCE, WEAPON_ORDER, ENCOUNTERS)
 from level import Level, make_camera
 from fx import FX
 from audio import Audio
@@ -118,6 +118,9 @@ class Game:
     # ---------------------------------------------------------- lifecycle --
     def new_game(self):
         self.inp.clear()
+        self.tutorial_done = set()
+        self.objective = None
+        self.objective_feedback = None
         self._boss_done = False
         self.level = Level()
         self.player = Player(self)
@@ -282,11 +285,10 @@ class Game:
                         self.save_now()
                         self.audio.sfx("checkpoint")
                         self.fx.burst(c["x"], c["y"] - 60, (255, 190, 80), 14, 200, 4, .6)
-            if not self.prompts:
-                self.prompts.extend(text for x, y, text in SIGNPOSTS
-                                    if abs(p.x - x) < 82 and abs(p.y - y) < 66)
             # player
+            prior_x, prior_y, prior_attack, prior_dash = p.x, p.y, p.atk, p.dash_t
             p.update(dt, self.inp, now)
+            self.track_tutorial(prior_x, prior_y, prior_attack, prior_dash)
             # pickups
             c = self.level.coin_at(p.x, p.y - 20)
             if c:
@@ -369,6 +371,7 @@ class Game:
                 if dead:
                     self.projectiles.remove(pr)
                     self.fx.sparks(pr["x"], pr["y"], pr["color"], 4)
+            self.update_objective()
             # camera + fx
             look = p.facing * 70
             self.cam.update(p.x - VIEW_W / 2 + look, dt)
@@ -400,12 +403,51 @@ class Game:
                 self.save_now()
         # menus: no world update
 
+    def track_tutorial(self, prior_x, prior_y, prior_attack, prior_dash):
+        p = self.player
+        action = next((key for left, right, key, _ in TUTORIAL_BAYS if left <= prior_x < right), None)
+        if not action or action in self.tutorial_done:
+            return
+        fresh_attack = p.atk is not None and p.atk is not prior_attack
+        actions = {
+            'move': abs(p.x - prior_x) > 3,
+            'jump': p.y < prior_y and p.vy < -320 and 'jump' in self.inp.just_pressed,
+            'guard': p.guarding,
+            'dash': p.dash_t > 0 and prior_dash <= 0,
+            'light': fresh_attack and p.atk['kind'] == 'light',
+            'heavy': fresh_attack and p.atk['kind'] == 'heavy',
+            'arc': fresh_attack and p.atk['weapon'] == 'arc',
+        }
+        if actions[action]:
+            self.tutorial_done.add(action)
+            self.objective_feedback = ('Technique practiced', self.clock + 1.1)
+
+    def update_objective(self):
+        key = self.level.room_at(self.player.x)[0]
+        gate = self.level.bulkheads.get(key)
+        if gate is not None:
+            total = next(len(roster) for name, _, roster in ENCOUNTERS if name == key)
+            if gate['cleared']:
+                self.objective = ('Exit unlocked' if gate['open'] >= 1 else 'Bulkhead opening',
+                                  'Proceed through the bulkhead', gate['x'])
+            else:
+                remaining = sum(getattr(e, 'gate_room', None) == key and e.state != 'dying' for e in self.enemies)
+                self.objective = (f'Eliminate remaining enemies: {total - remaining}/{total}',
+                                  'Bulkhead locked', None)
+            return
+        x = self.player.x
+        tutorial = next((text for left, right, action, text in TUTORIAL_BAYS
+                         if left <= x < right and action not in self.tutorial_done), None)
+        self.objective = (tutorial, None, None) if tutorial else (
+            (ROOM_GUIDANCE[key], None, None) if key in ROOM_GUIDANCE else None)
+
     def update_bulkheads(self, dt):
         for key, gate in self.level.bulkheads.items():
             if not gate['cleared']:
                 remaining = [e for e in self.enemies if getattr(e, 'gate_room', None) == key and e.state != 'dying']
                 if not remaining:
                     gate['cleared'] = True
+                    self.objective_feedback = ('Encounter cleared', self.clock + 1.4)
                     self.audio.sfx('checkpoint')
                     self.fx.shake(4, .33)
                 else:
@@ -420,6 +462,7 @@ class Game:
 
     def respawn(self):
         self.inp.clear()
+        self.objective = self.objective_feedback = None
         self.boss_active = False
         p = self.player
         cp = self.level.checkpoints[self.checkpoint_idx]

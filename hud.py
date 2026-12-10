@@ -86,6 +86,17 @@ def draw_hud(surf, g, fonts, pixel=False):
         if pixel:
             pygame.draw.rect(surf, (32, 29, 29), area_rect.inflate(28, 12))
         surf.blit(title, area_rect)
+        if g.objective:
+            text, detail, destination = g.objective
+            objective_card(surf, fonts, text, detail)
+            if destination is not None and text == 'Exit unlocked':
+                ox, oy = g.cam.offset()
+                x = max(28, min(VIEW_W - 28, round(destination - ox)))
+                y = round(376 - oy)
+                pygame.draw.lines(surf, (164,244,187), False, [(x-9,y-5),(x,y+4),(x+9,y-5)], 2)
+        if g.objective_feedback and g.clock < g.objective_feedback[1]:
+            toast = fonts.s.render(g.objective_feedback[0], True, (255,203,129))
+            surf.blit(toast, toast.get_rect(midtop=(VIEW_W // 2, 113)))
         if g.prompts:
             prompt = fonts.m.render(g.prompts[0], True, (237, 227, 205))
             center = (VIEW_W//2, VIEW_H-130 if g.boss_active else VIEW_H-56)
@@ -94,6 +105,19 @@ def draw_hud(surf, g, fonts, pixel=False):
             pygame.draw.rect(surf, (31, 28, 28), frame)
             pygame.draw.rect(surf, (111, 92, 67), frame, 1)
             surf.blit(prompt, rect)
+
+
+def objective_card(surf, fonts, text, detail):
+    title = fonts.s.render(text, True, (237, 227, 205))
+    sub = fonts.s.render(detail, True, (189, 166, 123)) if detail else None
+    w = max(title.get_width(), sub.get_width() if sub else 0) + 30
+    center = VIEW_W // 2
+    frame = pygame.Rect(center - w // 2, 46, w, 49 if sub else 27)
+    pygame.draw.rect(surf, (31,28,28), frame)
+    pygame.draw.rect(surf, (111,92,67), frame, 1)
+    surf.blit(title, title.get_rect(midtop=(center, 50)))
+    if sub:
+        surf.blit(sub, sub.get_rect(midtop=(center, 72)))
 
 
 # ------------------------------------------------------------------ menus ---
