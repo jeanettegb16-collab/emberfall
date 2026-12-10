@@ -1,6 +1,7 @@
 """HUD and all menu screens. Every value shown is read live from game state."""
+from functools import lru_cache
 import pygame
-from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS, AREAS
+from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS
 
 
 class Fonts:
@@ -18,39 +19,85 @@ def bar(surf, x, y, w, h, frac, col, bg=(30, 26, 34)):
     pygame.draw.rect(surf, (90, 84, 100), (x, y, w, h), 1, border_radius=4)
 
 
+@lru_cache(maxsize=32)
+def instrument_plate(w, h):
+    plate = pygame.Surface((w, h), pygame.SRCALPHA)
+    shape = ((0,8),(8,0),(w-9,0),(w-1,8),(w-1,h-9),(w-9,h-1),(8,h-1),(0,h-9))
+    pygame.draw.polygon(plate, (33, 32, 34, 255), shape)
+    pygame.draw.lines(plate, (119, 98, 68), True, shape, 2)
+    pygame.draw.line(plate, (70, 66, 60), (9, 3), (w-10,3))
+    pygame.draw.line(plate, (17, 17, 20), (9,h-4), (w-10,h-4))
+    for x, y in ((8,8),(w-9,8),(8,h-9),(w-9,h-9)):
+        pygame.draw.circle(plate, (14, 14, 16), (x,y), 3)
+        pygame.draw.line(plate, (158,132,88), (x-1,y-1),(x+1,y-1))
+    return plate
+
+
+def segmented(surf, x, y, value, maximum, color):
+    for i in range(12):
+        slot = pygame.Rect(x + i * 13, y, 11, 9)
+        pygame.draw.rect(surf, (17,18,21), slot)
+        portion = max(0, min(1, 12 * value / maximum - i))
+        fill = round(portion * 11)
+        if fill:
+            pygame.draw.rect(surf, color, (slot.x, slot.y+1, fill, 7))
+            pygame.draw.line(surf, tuple(min(255, c+25) for c in color),
+                             (slot.x,slot.y+1),(slot.x+fill-1,slot.y+1))
+
+
+def weapon_glyph(surf, key, x, y, color):
+    pygame.draw.circle(surf, (19,20,22), (x,y), 13)
+    pygame.draw.circle(surf, (112,95,71), (x,y), 13, 1)
+    if key == 'blade':
+        pygame.draw.polygon(surf, color, ((x-6,y+6),(x-4,y+1),(x+6,y-7),(x+3,y-1)))
+        pygame.draw.line(surf, color, (x-7,y),(x-2,y+5), 2)
+    elif key == 'hammer':
+        pygame.draw.line(surf, color, (x-6,y+6),(x+2,y-2), 3)
+        pygame.draw.polygon(surf, color, ((x-4,y-4),(x+1,y-9),(x+8,y-3),(x+3,y+2)))
+    elif key == 'lance':
+        for offset in (-3,3):
+            pygame.draw.line(surf, color, (x-8,y-offset+3),(x+6,y-offset-3), 2)
+    else:
+        pygame.draw.rect(surf, (167,124,70), (x-8,y-4,12,9))
+        pygame.draw.lines(surf, color, False, ((x+1,y+2),(x+8,y+2),(x+8,y-3),(x+1,y-3)), 2)
+        pygame.draw.line(surf, (202,254,233), (x-5,y),(x+3,y), 2)
+
+
 def draw_hud(surf, g, fonts, pixel=False):
     p = g.player
-    if pixel:
-        panel = [(14,26),(24,16),(290,16),(300,26),(300,61),(290,71),(24,71),(14,61)]
-        pygame.draw.polygon(surf,(31,29,27),panel)
-        pygame.draw.lines(surf,(117,97,67),True,panel,2)
-    # health
-    bar(surf, 24, 20, 260, 20, p.hp / p.max_hp, (220, 70, 60))
-    surf.blit(fonts.s.render(f"HP {p.hp}/{p.max_hp}", True, (255, 230, 230)), (32, 19))
-    # stamina
-    bar(surf, 24, 46, 200, 12, p.stamina / p.max_stamina, (120, 190, 220))
+    ink, amber = (225,211,182), (247,185,94)
+    surf.blit(instrument_plate(312, 78), (14,14))
+    resources = (('VIT', p.hp, p.max_hp, (203,81,62)),
+                 ('STA', p.stamina, p.max_stamina, (201,157,83)),
+                 ('ARC', p.energy, p.max_energy, (93,199,171)))
+    for index, (label, value, maximum, color) in enumerate(resources):
+        y = 24 + index * 21
+        surf.blit(fonts.s.render(label, True, ink), (32,y))
+        segmented(surf, 80, y+4, value, maximum, color)
+        number = fonts.s.render(f'{int(value)}/{maximum}', True, ink)
+        surf.blit(number, number.get_rect(topright=(302,y)))
     if p.guarding:
-        surf.blit(fonts.s.render("GUARD", True, (255, 192, 106)), (234, 43))
-    bar(surf, 24, 64, 200, 10, p.energy / p.max_energy, (99, 209, 176))
-    surf.blit(fonts.s.render(f"ARC {int(p.energy)}/100", True, (179, 244, 220)), (234, 58))
-    # sparks currency
-    pygame.draw.circle(surf, (255, 190, 60), (34, 100), 7)
-    surf.blit(fonts.m.render(f"{p.sparks}", True, (255, 220, 140)), (48, 88))
-    # weapon
+        pygame.draw.circle(surf, amber, (315,53), 3)
+
+    surf.blit(instrument_plate(312, 43), (14,97))
     w = WEAPONS[p.wkey]
-    surf.blit(fonts.m.render(w["name"], True, w["color"]), (24, 114))
-    for i, k in enumerate(WEAPON_ORDER):
-        c = WEAPONS[k]["color"] if i == p.weapon_idx else (80, 76, 90)
-        pygame.draw.rect(surf, c, (24 + i * 34, 140, 28, 6), border_radius=2)
-    surf.blit(fonts.s.render("[E] cycle", True, (150, 145, 160)), (173, 129))
-    if p.wkey == "arc":
-        wcost = f"LMB {w['combo'][0]['energy']}  /  Ctrl+LMB {w['heavy']['energy']}"
-        text = "INSUFFICIENT ENERGY" if p.energy_denied > 0 else wcost
-        surf.blit(fonts.s.render(text, True, (255, 174, 118) if p.energy_denied > 0 else (170, 225, 203)), (24, 153))
-        if g.state == "play" and g.inp.pointer is not None:
-            x, y = g.inp.pointer
-            for start, end in (((x-9,y),(x-4,y)),((x+4,y),(x+9,y)),((x,y-9),(x,y-4)),((x,y+4),(x,y+9))):
-                pygame.draw.line(surf, (137,229,196), start, end)
+    weapon_glyph(surf, p.wkey, 36, 118, w['color'])
+    surf.blit(fonts.m.render(w['name'], True, ink), (56,107))
+    for i in range(len(WEAPON_ORDER)):
+        pygame.draw.rect(surf, amber if i == p.weapon_idx else (83,76,66), (191+i*8,127,5,3))
+    surf.blit(fonts.s.render('E', True, (162,143,109)), (224,108))
+    pygame.draw.circle(surf, amber, (254,118), 4)
+    count = fonts.s.render(str(p.sparks), True, amber)
+    surf.blit(count, count.get_rect(midright=(309,119)))
+    if p.wkey == 'arc':
+        costs = f"LMB {w['combo'][0]['energy']}  /  Ctrl+LMB {w['heavy']['energy']}"
+        text = 'INSUFFICIENT ENERGY' if p.energy_denied > 0 else costs
+        surf.blit(instrument_plate(242, 28), (14,145))
+        surf.blit(fonts.s.render(text, True, amber if p.energy_denied > 0 else (170,225,203)), (28,150))
+        if g.state == 'play' and g.inp.pointer is not None:
+            x,y = g.inp.pointer
+            for start,end in (((x-9,y),(x-4,y)),((x+4,y),(x+9,y)),((x,y-9),(x,y-4)),((x,y+4),(x,y+9))):
+                pygame.draw.line(surf,(137,229,196),start,end)
     # combo counter
     if p.combo >= 2:
         scale = min(1.4, 1 + .1 * max(0, p.combo_t - 1.7) * 10)
@@ -83,8 +130,8 @@ def draw_hud(surf, g, fonts, pixel=False):
         area = g.level.room_at(p.x)[3]
         title = fonts.s.render(area, True, (223, 207, 182))
         area_rect = title.get_rect(midtop=(VIEW_W // 2, 22))
-        if pixel:
-            pygame.draw.rect(surf, (32, 29, 29), area_rect.inflate(28, 12))
+        frame = area_rect.inflate(38, 12)
+        surf.blit(instrument_plate(frame.w, frame.h), frame)
         surf.blit(title, area_rect)
         if g.objective:
             text, detail, destination = g.objective
@@ -113,8 +160,7 @@ def objective_card(surf, fonts, text, detail):
     w = max(title.get_width(), sub.get_width() if sub else 0) + 30
     center = VIEW_W // 2
     frame = pygame.Rect(center - w // 2, 46, w, 49 if sub else 27)
-    pygame.draw.rect(surf, (31,28,28), frame)
-    pygame.draw.rect(surf, (111,92,67), frame, 1)
+    surf.blit(instrument_plate(frame.w, frame.h), frame)
     surf.blit(title, title.get_rect(midtop=(center, 50)))
     if sub:
         surf.blit(sub, sub.get_rect(midtop=(center, 72)))
