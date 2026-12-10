@@ -6,10 +6,10 @@ import random
 
 import pygame as pg
 
-from data import VIEW_H, VIEW_W, WORLD_W
+from data import BOSS_X, VIEW_H, VIEW_W, WORLD_W
 
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
-AMBIENT = (135, 149, 176)
+AMBIENT = (96, 113, 144)
 LIGHTING = ('original', 'directional', 'atmospheric')
 CRT = ('off', 'subtle', 'strong')
 
@@ -31,7 +31,15 @@ LAMPS = (
     (1580, 104, 278, 47, .65), (1807, 79, 236, 55, .84),
     (2017, 111, 320, 67, .74), (2167, 107, 320, 49, .61),
     (2332, 115, 320, 72, .95), (2478, 81, 320, 89, .94),
-    (2685, 42, 320, 113, 1.00), (2878, 106, 320, 80, .85),
+    (2755, 106, 320, 65, .84),                      # condenser valves
+    (3064, 88, 287, 51, .78), (3274, 65, 208, 69, .96),  # lift catwalks
+    (3532, 153, 320, 54, .70),
+    (3738, 82, 320, 84, .98), (4048, 112, 320, 75, .95), # manifold firing lanes
+    (4373, 149, 320, 56, .75), (4581, 72, 221, 64, 1.),  # inspection cache
+    (4820, 115, 277, 66, .87),
+    (5108, 104, 320, 83, .91), (5455, 86, 320, 96, 1.),
+    (5687, 149, 320, 62, .80), (5950, 117, 320, 76, .86),
+    (BOSS_X//2, 62, 320, 128, 1.), (6500, 116, 320, 71, .83),
 )
 
 
@@ -64,8 +72,8 @@ def lamp_maps(height, width, strength):
             bounce = smooth(1 - math.hypot(x/(width*1.19), (y-height)/34))
             glow = smooth(1 - math.hypot(x/16, y/16))
             cone = angle * (.57 + .43*smooth(t)) if inside else 0
-            d = strength * min(1., .62*cone + .67*pool + .20*bounce + .76*glow)
-            direct.extend(round(d*c) for c in (150, 116, 80))
+            d = strength * min(1., .72*cone + .77*pool + .13*bounce + .76*glow)
+            direct.extend(round(d*c) for c in (189, 139, 79))
             # A gently layered shaft, strongest near the fixture, visible in air only.
             mist = strength * angle * smooth(y/13) * smooth((height-y)/22) * (1-.34*t) if inside else 0
             ribs = .86 + .14*math.cos(x/max(5,spread)*15)
@@ -106,12 +114,22 @@ class Tungsten:
                                   rng.random()*math.tau, shadow))
         # Low-value near-field framing; no overlay over traversal surfaces or HUD.
         for x, height, facing in ((13,208,1), (538,151,-1), (719,136,1), (1471,176,-1),
-                                  (1519,156,1), (2228,172,-1), (2262,167,1), (2965,193,-1)):
+                                  (1519,156,1), (2228,172,-1), (2262,167,1), (2965,193,-1),
+                                  (3011,159,1), (3578,155,-1), (4199,193,1), (4982,164,-1),
+                                  (5650,173,1), (6030,188,-1), (6550,211,-1)):
             s = self.silhouettes
             p = [(x,0),(x+34*facing,0),(x+31*facing,height-35),(x+19*facing,height-26),
                  (x+21*facing,height-12),(x+8*facing,height),(x,height+7)]
             pg.draw.polygon(s,(17,17,25,216),p)
             pg.draw.lines(s,(61,53,56,135),False,p[1:5],2)
+        # Separate cold strata behind the fixtures, not a screen-space veil.
+        self.haze = pg.Surface(atlas).convert()
+        self.haze.fill((0, 0, 0))
+        for x in range(80, atlas[0], 155):
+            y = rng.randrange(144, 303)
+            w = rng.randrange(100, 310)
+            for i, color in enumerate(((4,7,13),(5,9,17),(6,10,19))):
+                pg.draw.ellipse(self.haze, color, (x-w//2+i*12, y+i*4, w-i*24, 29-i*8))
         self.landmarks()
 
     def landmarks(self):
@@ -127,7 +145,7 @@ class Tungsten:
         # The arena is framed as a pressure vessel, with diagonals that point
         # toward the Warden rather than another procession of masonry arches.
         for side in (-1,1):
-            x = 2685 + side*140
+            x = BOSS_X//2 + side*140
             rib = ((x+side*34,8),(x,62),(x+side*14,86),(x+side*62,114),(x+side*70,152))
             pg.draw.lines(s,(24,21,28,231),False,rib,13)
             pg.draw.lines(s,(111,76,57,160),False,rib,2)
@@ -153,6 +171,7 @@ class Tungsten:
         surf.blit(atlas, (clip.x-ox,clip.y-oy), clip, special_flags=flags)
 
     def atmosphere(self, scene, ox, oy, t):
+        self.visible(scene, self.haze, ox, oy, ADD)
         self.visible(scene, self.air, ox, oy, ADD)
         for x, y, floor, width, f, slope, phase, shadow in self.dust:
             if x + width < ox or x - width >= ox+self.size[0]:

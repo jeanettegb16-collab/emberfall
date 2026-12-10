@@ -121,7 +121,8 @@ class PixelWorld:
         for radius, color in sorted(light_variants):
             radial(radius, color)
             radial(radius, shade(color, .83))
-        radial(56, (66,32,11))
+        for color in ((66,32,11), (79,38,13), (23,84,77), (25,88,86)):
+            radial(56, color)
 
     def build_zone(self, i, region):
         left, right = self.region_starts[i:i+2]
@@ -320,7 +321,7 @@ class PixelWorld:
             s.blit(self.lit_geometry,(0,0))
             self.tungsten.visible(s, self.tungsten.fixtures, ox, oy)
             self.tungsten.visible(s, self.tungsten.silhouettes, ox, oy)
-            self.actor_field.fill((61,62,54))
+            self.actor_field.fill((64,55,46))
             self.actor_field.blit(self.field,(0,0),special_flags=ADD)
         else:
             s.blit(self.field,(0,0),special_flags=MUL)
@@ -345,5 +346,9 @@ class PixelWorld:
         for actor in actors:
             x,y=round(actor.x/2)-ox,round(actor.y/2)-oy
             if -30<x<SIZE[0]+30 and 0<y<SIZE[1] and (actor.on_ground if hasattr(actor,'on_ground') else True):
-                pg.draw.ellipse(s,(29,27,30),(x-9,y-1,18,3))
+                light = self.field.get_at((x, min(y-2, SIZE[1]-1))) if 0 <= x < SIZE[0] else AMBIENT
+                width = 20 if light[0] >= 170 else 15
+                tone = (42,33,29) if light[0] >= 170 else (22,24,30)
+                pg.draw.ellipse(s,tone,(x-width//2,y-1,width,3))
+                pg.draw.ellipse(s,(17,17,22),(x-4,y-1,9,2))
         return s
