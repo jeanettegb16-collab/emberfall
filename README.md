@@ -40,6 +40,6 @@ python -B -m unittest discover -s tests
 python -B verify_runtime.py --output "%TEMP%\emberfall-review"
 ```
 
-The regression suite uses isolated saves. The runtime verification uses normal gameplay inputs for both routes and Warden victory, captures matched presentation modes, and records frame timing. The pixel-art renderer is the only production renderer. See [release captures and results](batch-i-review/README.md) and [development status](DEVELOPMENT_STATUS.md).
+The regression suite uses isolated saves. The runtime verification uses normal gameplay inputs for both routes and Warden victory, captures matched presentation modes, and records frame timing. The pixel-art renderer is the only production renderer. See [Batch J captures and results](batch-j-review/README.md) and [development status](DEVELOPMENT_STATUS.md).
 
-The current in-game audio is unchanged; the externally developed soundtrack is not bundled. The game supports keyboard input and uses one authored, branching level.
+The soundtrack is unchanged; the externally developed soundtrack is not bundled. The game supports keyboard-and-mouse input and uses one authored, branching level.

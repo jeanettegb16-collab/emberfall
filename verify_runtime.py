@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch
 
 import pygame as pg
 
-from data import VIEW_W, VIEW_H
+from data import AREAS, VIEW_W, VIEW_H
 from enemies import Enemy
 from hud import Fonts
 from main import Game
@@ -46,6 +46,7 @@ def benchmark(output):
                (7650,'manifold'), (8810,'gallery'), (10700,'press'), (11960,'furnace'))
     comparisons = (('original', 'off', '01-original'), ('directional', 'off', '02-directional'),
                    ('atmospheric', 'off', '03-atmosphere'), ('atmospheric', 'subtle', '04-crt'))
+    transition_frames = {x: [] for x, _ in AREAS[1:]}
     for upper in (True, False):
         random.seed(15)
         game = Game(Mock(vol_music=.6, vol_sfx=.8), fonts)
@@ -73,6 +74,11 @@ def benchmark(output):
             render.append((mid-start)*1000)
             flip.append((end-start)*1000)
             pg.event.pump()
+            if upper and len(render) % 4 == 0:
+                center = g.cam.x + VIEW_W / 2
+                for x, frames in transition_frames.items():
+                    if abs(center - x) <= 215 and len(frames) < 150:
+                        frames.append(pg.transform.scale(screen, (480,270)))
             for x,name in targets:
                 if name not in captured and g.player.x >= x:
                     shot(g, name)
@@ -104,6 +110,30 @@ def benchmark(output):
                              victory=dict(seconds=round(game.time,2), hp=game.player.hp,
                                           sparks=game.player.sparks, damage=game.damage_dealt),
                              render_ms=stats(render[1:]), render_flip_ms=stats(flip[1:]))
+
+    # Timed traversal frames and color/grayscale plates from the same playthrough.
+    cards = pg.Surface((640*2, 360*4)).convert()
+    for row, name in enumerate(('gate', 'foundry', 'spire', 'warden')):
+        shot = pg.image.load(output/f'upper-{name}-04-crt.png').convert()
+        color = pg.transform.scale(shot, (640,360))
+        cards.blit(color, (0,row*360))
+        cards.blit(pg.transform.grayscale(color), (640,row*360))
+    pg.image.save(cards, output/'environment-color-grayscale.png')
+    links = ['<!doctype html><meta charset="utf-8"><title>EMBERFALL transition playback</title>',
+             '<style>body{background:#161419;color:#fedcad;font:18px sans-serif}canvas{width:960px;max-width:100%;image-rendering:pixelated;display:block}</style>']
+    for x, frames in transition_frames.items():
+        assert len(frames) >= 10, (x, len(frames))
+        pages = []
+        for i, frame in enumerate(frames):
+            name = f'transition-{x}-{i:03}.png'
+            pg.image.save(frame, output/name)
+            pages.append(name)
+        links.append(f'<p>Transition {x} ({len(frames)} frames at 15 Hz)</p><canvas id="c{x}" width="480" height="270"></canvas>')
+        links.append(f'<script>{{const ctx=document.querySelector("#c{x}").getContext("2d");'
+                     f'const imgs={json.dumps(pages)}.map(src=>{{const i=new Image();i.src=src;return i;}});'
+                     'let n=0;setInterval(()=>{const i=imgs[n++%imgs.length];if(i.complete)ctx.drawImage(i,0,0)},1000/15);}</script>')
+    (output/'transitions.html').write_text('\n'.join(links), encoding='utf-8')
+    report['transition_frames_15hz'] = {x:len(frames) for x,frames in transition_frames.items()}
 
     game = Game(Mock(vol_music=.6, vol_sfx=.8), fonts)
     game.prepare_pixel()
