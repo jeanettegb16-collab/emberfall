@@ -207,27 +207,85 @@ def shade_cloak(c):
     return tuple(min(255,k+42) for k in c)
 
 
-@lru_cache(maxsize=48)
-def warden(mood, facing, core):
-    image,poly,line=canvas()
-    c=4 if mood=='charge' else 0
-    h=8 if mood=='recover' else 28 if mood=='dying' else 0
-    poly([(-18,0),(-19,-5),(-17,-22),(-8,-25),(-4,-12),(-9,0)],(70,54,58))
-    poly([(7,0),(4,-7),(8,-22),(16,-25),(21,-6),(22,0)],(83,62,61))
-    poly([(-25+c,-39+h),(-19+c,-52+h),(16+c,-53+h),(25+c,-44+h),(21+c,-29+h),
-          (11,-19),(-13,-19),(-22,-28)],(99,72,69))
-    for y in (-48,-39,-30):
-        line([(-21+c,y+h),(0+c,y+h+4),(20+c,y+h)],(144,100,85),2)
-    poly([(-11+c,-46+h),(1+c,-51+h),(12+c,-44+h),(10+c,-36+h),
-          (1+c,-31+h),(-9+c,-36+h)],(45,34,38))
-    poly([(-6+c,-43+h),(1+c,-47+h),(8+c,-42+h),(7+c,-37+h),(1+c,-34+h),(-5+c,-38+h)],core,None)
-    line([(1+c,-45+h),(1+c,-37+h)],(255,231,186),2)
-    poly([(-10+c,-59+h),(-4+c,-66+h),(6+c,-65+h),(13+c,-59+h),(9+c,-52+h),(-7+c,-52+h)],(116,86,77))
-    line([(3+c,-59+h),(10+c,-59+h)],core,2)
-    ax,ay={'slam':(24,-67),'sweep':(38,-41),'charge':(28,-28),'ring':(30,-58),
-           'volley':(29,-49),'recover':(22,-14),'dying':(27,-9)}.get(mood,(24,-24))
-    poly([(17+c,-49+h),(25+c,-48+h),(ax+5,ay-3),(ax+5,ay+5),(ax-3,ay+7),(ax-7,ay+1),(16+c,-37+h)],(94,66,64))
-    line([(22+c,-47+h),(ax+2,ay-3),(ax+4,ay+2)],(152,100,83),2)
+@lru_cache(maxsize=192)
+def warden(mood, facing, core, beat=0, release=False):
+    """Armored industrial biped, with a recessed head and articulated tool arm."""
+    image, poly, line = canvas()
+    soot, iron, armor, bevel = (30,32,39), (69,66,65), (111,103,88), (178,153,112)
+    lean = {'charge': 5, 'dying': -6, 'sweep': -2}.get(mood, 0)
+    sink = {'charge': 4, 'recover': 8, 'dying': 24}.get(mood, 0)
+    if mood == 'approach':
+        sink = (0, 1, 3, 1)[beat]
+    if release and mood == 'slam':
+        sink, lean = 9, 3
+    hip, waist = lean, -28+sink
+    stride = (0, 5, 0, -5)[beat] if mood in ('approach','charge') else 0
+    for side, tone in ((-1,iron),(1,armor)):
+        x = 14*side + stride*side
+        knee = (x + (2 if side < 0 else 5), -14+sink//4)
+        top = (hip+side*9, waist-3)
+        line([top,knee,(x,-4)],soot,12)
+        line([top,knee,(x,-4)],tone,8)
+        line([(knee[0]-2,knee[1]-1),(x-2,-4)],bevel,2)
+        poly([(x-7,-1),(x-7,-5),(x+4,-6),(x+10,-3),(x+10,0),(x-7,0)],tone)
+        line([(x-4,-4),(x+3,-4),(x+7,-2)],bevel)
+    def body(points, color, border=INK):
+        poly([(x+lean,y+sink) for x,y in points],color,border)
+    def edge(points, color=bevel, width=1):
+        line([(x+lean,y+sink) for x,y in points],color,width)
+
+    # Layered rear pressure pack, squat cockpit and separate shoulder armor.
+    body([(-27,-48),(-27,-57),(-24,-59),(-24,-65),(-19,-65),(-19,-57),
+          (-12,-57),(-11,-38),(-21,-31),(-26,-36)],iron)
+    edge([(-24,-64),(-21,-64),(-21,-55),(-26,-52)],armor,2)
+    body([(-23,-45),(-19,-53),(-10,-57),(17,-56),(24,-48),(18,-34),
+          (11,-29),(-12,-29),(-20,-36)],iron)
+    body([(-21,-45),(-16,-51),(-6,-54),(12,-54),(19,-48),(15,-39),
+          (7,-34),(-11,-36)],armor)
+    edge([(-20,-45),(-16,-50),(-6,-53),(9,-53)])
+    body([(-11,-38),(0,-34),(13,-37),(13,-30),(6,-26),(-9,-27)],soot)
+    edge([(-11,-33),(0,-31),(10,-33)],armor,2)
+    body([(-8,-56),(-7,-61),(-2,-65),(8,-64),(14,-59),(11,-54),(1,-54)],iron)
+    edge([(-6,-61),(-2,-64),(8,-63)])
+    edge([(3,-59),(11,-58)],core,2)
+    spread = 5 if mood == 'recover' else 0
+    body([(-9,-47),(-3,-51),(6,-50),(11,-45),(6,-39),(-4,-39)],soot)
+    for side in (-1,1):
+        body([(side*(2+spread),-50),(side*(10+spread),-47),
+              (side*(8+spread),-41),(side*(2+spread),-40)],iron)
+    edge([(0,-48),(0,-42)],core,3 if spread else 2)
+    if spread:
+        edge([(-3,-45),(3,-45)],(255,248,213),2)
+
+    # The reference's long forward tool becomes a braced furnace lance.
+    tool = {'slam': (20,-59,-72), 'sweep': (26,-38,0), 'charge': (25,-34,15),
+            'volley': (24,-32,14), 'ring': (22,-62,-26), 'recover': (22,-22,33),
+            'dying': (20,-23,52)}.get(mood,(24,-36,19))
+    if release:
+        tool = {'slam': (23,-22,64), 'sweep': (27,-35,14),
+                'volley': (20,-32,14), 'ring': (26,-56,-46)}.get(mood, tool)
+    elif mood == 'slam':
+        tool = (tool[0],tool[1]+(3-beat)*3,tool[2]+(3-beat)*10)
+    ex,ey,angle = tool
+    ex += lean
+    if mood != 'volley':
+        ey += sink
+    sx, sy = 17+lean, -50+sink
+    line([(sx,sy),(ex-4,ey+5),(ex,ey)],soot,13)
+    line([(sx,sy),(ex-4,ey+5),(ex,ey)],iron,9)
+    line([(sx-2,sy-1),(ex-5,ey+2)],bevel,2)
+    body([(10,-52),(16,-57),(24,-55),(28,-50),(25,-43),(15,-42),(11,-46)],armor)
+    edge([(12,-51),(16,-56),(23,-54),(27,-50)])
+    edge([(18,-47),(23,-47)],soot,2)
+    rad=math.radians(angle)
+    dx,dy=math.cos(rad),math.sin(rad)
+    def tip(a,b):
+        return round(ex+dx*a-dy*b),round(ey+dy*a+dx*b)
+    length = 20 if mood in ('sweep','volley') else 15
+    poly([tip(-6,-5),tip(6,-6),tip(length,-4),tip(length,3),tip(4,5),tip(-6,4)],iron)
+    line([tip(-3,-4),tip(6,-5),tip(length-1,-3)],bevel,2)
+    line([tip(6,1),tip(length-1,1)],soot,2)
+    line([tip(length,-3),tip(length,2)],core,2)
     return finish(image,facing)
 
 

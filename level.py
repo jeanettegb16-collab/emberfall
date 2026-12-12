@@ -58,7 +58,12 @@ def make_camera():
 
 class Level:
     def __init__(self):
+        from environment_art import PASSAGES
+
         self.solids = [pygame.Rect(*s) for s in SOLIDS]
+        self.passage_lintels = tuple(pygame.Rect((x-half)*2,0,4*half,lintel*2)
+                                     for x, half, lintel in PASSAGES)
+        self.solids.extend(self.passage_lintels)
         self.oneways = [pygame.Rect(*o) for o in ONEWAYS]
         self.spikes = [pygame.Rect(*s) for s in SPIKES]
         self.lava = [pygame.Rect(*l) for l in LAVA]

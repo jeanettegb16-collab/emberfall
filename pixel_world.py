@@ -6,14 +6,14 @@ lights are composited each frame. They never participate in collision.
 from dataclasses import dataclass
 from functools import lru_cache
 import math
-import random
 
 import pygame as pg
 
-from data import AREAS, ARENA_START, BOSS_X, VIEW_H, VIEW_W, WORLD_W, ROOMS
-from foundry_lighting import pointed, radial, response
-from presentation import AMBIENT, Tungsten, smooth
+from data import AREAS, ARENA_START, VIEW_H, VIEW_W, WORLD_W
+from foundry_lighting import radial, response
+from presentation import AMBIENT, Tungsten
 from atmosphere import mist_tile, plume, plumes
+from environment_art import BUILDERS, PASSAGES, cloud_tile, passage
 
 SIZE = VIEW_W // 2, VIEW_H // 2
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
@@ -60,24 +60,6 @@ def texture(s, rect, name, color, direction=9):
     for y in range(rect.y, rect.bottom, 32):
         for x in range(rect.x, rect.right, 32):
             s.blit(t, (x, y), (0, 0, min(32, rect.right-x), min(32, rect.bottom-y)))
-
-
-def arch(s, x, spring, base, w, crown, wall, depth=10):
-    for grow, color in ((depth, shade(wall, .62)), (depth-3, wall),
-                        (4, shade(wall, .73)), (0, shade(wall, .39)),
-                        (-4, shade(wall, .50))):
-        pg.draw.polygon(s, color, pointed(x, spring-grow//3, base, w+grow, crown+grow))
-    # Stepped jambs and individual radial joints, not a bare outline.
-    for side in (-1, 1):
-        j = x + side*(w+depth//2)
-        pg.draw.rect(s, shade(wall, .54), (j-3, spring, 7, base-spring))
-        pg.draw.line(s, shade(wall, 1.07), (j-3, spring+3), (j-3, base-2))
-        for y in range(spring+12, base, 13):
-            pg.draw.line(s, shade(wall, .51), (j-5, y), (j+5, y))
-        for k in (.30, .56, .78):
-            y = spring - int(crown*k)
-            dx = int(w*(1-k*k))
-            pg.draw.line(s, shade(wall, .68), (x+side*dx, y), (x+side*(dx+9), y-4))
 
 
 def pipe(s, points, wall):
@@ -132,182 +114,58 @@ class PixelWorld:
 
     def build_zone(self, i, region):
         left, right = self.region_starts[i:i+2]
-        w = right-left
-        wall, haze = region.wall, region.haze
-        s = pg.Surface((w, SIZE[1]+24)).convert()
-        for y in range(0,s.get_height(),4):
-            f = min(1, y / 315)
-            color = tuple(round(a+(b-a)*f) for a,b in zip(region.sky,haze))
-            pg.draw.rect(s,color,(0,y,w,4))
-        rng = random.Random(31+i)
-        # Distant arcade and vertical voids. Shapes overlap in depth deliberately.
-        for x in range(-15,w+90,72 if i == 2 else 116):
-            y = rng.randrange(47, 143)
-            far = shade(haze, .73)
-            pg.draw.polygon(s,far,((x-29,324),(x-29,y+35),(x-23,y+35),
-                                   (x,y),(x+19,y+29),(x+29,y+29),(x+29,324)))
-            pg.draw.rect(s,shade(haze,.90),(x-4,y+47,7,102))
-        if i == 0:
-            # Open courtyard: battlements break the skyline, colossal sentinels frame the road.
-            for x in range(46,w-22,37):
-                y = 96 + rng.randrange(-4,5)
-                pg.draw.rect(s,shade(wall,.75),(x,y,23,44))
-                pg.draw.rect(s,shade(wall,1.1),(x,y,23,3))
-            pg.draw.rect(s,shade(wall,.76),(43,117,w-66,33))
-            for x in (158, 430):
-                c=shade(wall,.72)
-                pg.draw.polygon(s,c,((x-36,307),(x-19,242),(x-18,173),(x-9,163),
-                                      (x-9,145),(x,134),(x+11,145),(x+12,163),(x+23,171),
-                                      (x+25,241),(x+35,307)))
-                pg.draw.line(s,shade(wall,1.35),(x+20,171),(x+25,294),3)
-                texture(s,(x-35,300,72,19),region.material,wall)
-            for x,y in ((116,176),(292,152),(486,200),(637,188)):
-                arch(s,x,y,320,46,91,wall,14)
-            for x, y in ((30,68),(221,88),(390,109),(583,72)):
-                pg.draw.polygon(s,shade(wall,.77),((x-17,320),(x-16,y+20),(x-8,y+20),
-                                (x-8,y),(x+3,y+7),(x+8,y+26),(x+20,y+22),(x+25,320)))
-                texture(s,(x-6,y+36,13,320-y-36),region.material,shade(wall,.84))
-            for x in (104,483,636):
-                self.sources.append((left+x,285,56,(79,38,13),None,'torch'))
-        elif i == 1:
-            for x,y in ((49,184),(208,162),(488,174),(697,188)):
-                arch(s,x,y,322,49,86,shade(wall,.89),15)
-            pipe(s,[(-8,119),(118,119),(145,141),(298,141),(328,176),(328,261)],wall)
-            pipe(s,[(452,278),(452,170),(476,147),(666,147),(701,112),(w+8,112)],wall)
-            self.chamber(s, 393, 212, 320, 55, 96, region, i)
-            for x,y in ((158,216),(586,208),(642,252)):
-                pg.draw.rect(s,shade(wall,.70),(x-52,88,104,9))
-                for yy in range(97,y,8):
-                    pg.draw.ellipse(s,shade(wall,1.15),(x-3,yy,7,10),1)
-                pg.draw.arc(s,shade(wall,1.36),(x-4,y-1,11,13),3.0,6.2,2)
-                gear(s,x,94,12,wall)
-            for x in (82, 296, 507, 717):
-                texture(s,(x-9,232,19,71),'forged_steel',shade(wall,.97))
-                pg.draw.rect(s,shade(wall,1.2),(x-18,223,37,10))
-            pg.draw.rect(s,shade(wall,.56),(32,299,w-64,12))
-            for x in range(36,w-32,16):
-                pg.draw.circle(s,shade(wall,.99),(x,306),4,1)
-            # A drive shaft couples the winch's reduction gears and disappears into its housing.
-            texture(s,(550,263,132,38),'forged_steel',shade(wall,.7))
-            gear(s,586,261,31,wall); gear(s,638,280,23,wall)
-            self.mechanisms.extend(((left+586,261,29,wall,'wheel'),
-                                    (left+638,280,21,wall,'wheel'),
-                                    (left+296,231,16,wall,'piston')))
-            pg.draw.rect(s,shade(wall,.72),(641,276,47,8))
-        elif i == 2:
-            for x in (134, 359, 625):
-                gear(s,x,62,39,shade(wall,1.27))
-                self.mechanisms.append((left+x,62,36,wall,'wheel'))
-                for dx in (-21,21):
-                    pg.draw.line(s,shade(wall,.58),(x+dx,70),(x+dx,268),4)
-                pg.draw.rect(s,shade(wall,.86),(x-36,239,73,15))
-                pg.draw.line(s,shade(wall,1.4),(x-35,240),(x+36,240),2)
-            for x,y in ((48,115),(196,103),(348,120),(527,111),(696,102)):
-                arch(s,x,y,320,31,86,wall,12)
-                pg.draw.rect(s,shade(wall,.73),(x-38,28,9,286))
-            for x in (211,452,665):
-                pg.draw.polygon(s,(66,69,100),((x-13,30),(x+9,36),(x+112,315),(x+62,315)))
-                pg.draw.polygon(s,(74,76,108),((x-3,37),(x+2,42),(x+88,315),(x+72,315)))
-                self.sources.append((left+x+31,143,144,(48,49,84),None,'window'))
-        else:
-            for key, a, b, _ in ROOMS[3:]:
-                x0, x1 = a//2-left, b//2-left
-                mid = (x0+x1)//2
-                tint = {'pumps':(84,84,68),'lift':(58,71,78),'manifold':(83,74,61),
-                        'gallery':(61,72,81),'press':(82,67,62),'seal':(78,68,68),
-                        'warden':wall}[key]
-                for x in (x0+41, x1-37):
-                    arch(s,x,177,320,31,92,tint,14)
-                    self.sources.append((left+x,276,56,(79,38,13),None,'torch'))
-                if key in ('pumps','manifold','press'):
-                    for offset in (-104,16,102):
-                        x = mid+offset
-                        pipe(s,[(x-39,31),(x+8,31),(x+16,57),(x+16,259)],tint)
-                        gear(s,x,194-(offset%3)*17,30 if key=='press' else 22,tint)
-                    self.chamber(s,mid,206,320,61,118,region,i)
-                elif key in ('lift','gallery'):
-                    for x in (mid-82, mid+87):
-                        pg.draw.rect(s,shade(tint,.62),(x-5,18,10,302))
-                        for y in range(23,315,9):
-                            pg.draw.ellipse(s,shade(tint,1.30),(x-2,y,5,9),1)
-                    arch(s,mid,142,320,78,119,tint,16)
-                    self.sources.append((left+mid,124,144,(51,65,85),None,'window'))
-                elif key == 'warden':
-                    for x in (mid-151, mid+152):
-                        pg.draw.ellipse(s,(44,35,39),(x-58,52,116,212))
-                        pg.draw.ellipse(s,shade(tint,1.20),(x-57,53,112,209),3)
-                        for y in (93,151,206):
-                            pg.draw.arc(s,shade(tint,.91),(x-56,y,112,35),math.pi,math.tau,5)
-                        pipe(s,[(x,54),(x,22),(x+50,22)],tint)
-                    self.chamber(s,BOSS_X//2-left,172,320,98,139,region,i)
-                    for x in (mid-89,mid+93):
-                        self.mechanisms.append((left+x,291,46,tint,'channel'))
-                else:
-                    arch(s,mid,201,320,60,84,tint,10)
-        # Broken brick and slag collect at the foot of architecture, away from ledge rims.
-        for x in range(5,w,49):
-            yy=318-rng.randrange(3,10)
-            for j in range(rng.randrange(2,5)):
-                xx=x+rng.randrange(16)
-                pg.draw.polygon(s,shade(wall,.64+j*.10),((xx,318),(xx+2,yy+j),(xx+7,yy+j+1),(xx+9,318)))
-        return s
+        scene = pg.Surface((right-left, SIZE[1]+24)).convert()
+        BUILDERS[i](scene, self, left, region)
+        return scene
 
     def build_transitions(self):
-        """Blend an authored passage over neighboring plates; cache the crossfade."""
-        strips = []
-        half = 90
-        for i, boundary in enumerate(self.region_starts[1:-1]):
-            left, right = self.zones[i:i+2]
-            w, h = half*2, left.get_height()
-            passage = pg.Surface((w,h)).convert()
-            a, b = REGIONS[i:i+2]
-            for x in range(w):
-                f = smooth(x/(w-1))
-                color = tuple(round(k+(m-k)*f) for k,m in zip(a.wall,b.wall))
-                pg.draw.line(passage,shade(color,.57),(x,0),(x,h-1))
-            for j, x in enumerate((37,66,90,115,143)):
-                wall = tuple((k+m)//2 for k,m in zip(a.wall,b.wall))
-                arch(passage,x,146+abs(j-2)*7,321,26,78,shade(wall,.9+j*.065),12)
-            for y in (104,112,274):
-                pg.draw.line(passage,(105,83,65),(0,y),(w-1,y),2)
-            # Both original edges fully disappear inside the recessed doorway.
-            result = pg.Surface((w,h)).convert()
-            result.blit(left,(0,0),(left.get_width()-half,0,half,h))
-            result.blit(right,(half,0),(0,0,half,h))
-            for x in range(w):
-                column = passage.subsurface((x,0,1,h)).copy()
-                alpha = round(255*smooth(min(x,w-1-x)/66))
-                column.set_alpha(alpha)
-                result.blit(column,(x,0))
-            strips.append((boundary-half,result))
-        return strips
+        return [(x-half, passage(i, half, lintel, SIZE[1]+24))
+                for i, (x, half, lintel) in enumerate(PASSAGES)]
 
-    def chamber(self,s,x,spring,sill,w,crown,region,index):
-        material = 'soot_covered' if index == 1 else 'obsidian'
-        wall=region.wall
-        arch(s,x,spring,sill,w,crown,shade(wall,1.21),19)
-        arch(s,x,spring+17,sill,w-13,crown-12,shade(wall,.80),9)
-        x0 = x-w+19
-        pg.draw.polygon(s,(40,28,26),pointed(x,spring+26,sill-6,w-21,crown-18))
-        for y in range(spring+33,sill-14,9):
-            pg.draw.line(s,(58,32,28),(x0+4,y),(x+w-23,y),2)
-        for j in (-1,1):
-            px=x+j*(w+12)
-            texture(s,(px-6,spring+4,13,sill-spring-4),material,shade(wall,.90),0 if j<0 else 6)
-            for y in range(spring+8,sill-4,21):
-                pg.draw.rect(s,shade(wall,1.15),(px-8,y,17,4))
-        for xx in range(x-w+22,x+w-18,12 if index == 1 else 19):
-            pg.draw.line(s,shade(wall,.53),(xx,spring+26),(xx+2,sill-8),4)
-            pg.draw.line(s,shade(wall,1.12),(xx-1,spring+32),(xx+1,sill-9))
-        texture(s,(x-w+8,sill-10,2*w-16,8),'forged_steel',shade(wall,1.14))
-        a=self.region_starts[index]
-        color,r=( (123,65,26),118 ) if index==1 else ((121,51,21),146)
-        self.sources.append((a+x,sill-27,r,color,(a+x-w-5,a+x+w+5),'hearth'))
+    def sky_clouds(self, scene, ox, oy, t):
+        # The sky plane ends above the highest distant masonry.
+        clip = pg.Rect(-ox, -oy, PASSAGES[0][0]-PASSAGES[0][1], 78)
+        scene.set_clip(clip)
+        tile = cloud_tile()
+        w = tile.get_width()
+        for y, speed in ((-54, 3.5), (-14, 7)):
+            x = -int(ox*.32 + t*speed) % w
+            scene.blit(tile,(x-w,y-oy))
+            scene.blit(tile,(x,y-oy))
+        scene.set_clip(None)
+
+    def cover_unseen_exit(self, scene, cam, player_x):
+        """Side-on cutaway: only the occupied side of a recessed shutter is exposed."""
+        ox = round(cam.offset()[0]/2)
+        for x, half, _ in PASSAGES:
+            if not ox-half < x < ox+SIZE[0]+half:
+                continue
+            delta = player_x/2-x
+            # Stay masked through the doorway, then expose the far cutaway at the exit.
+            distances = ((delta, 1), (-delta, -1))
+            for distance, side in distances:
+                if distance >= half+20:
+                    continue
+                amount = max(0, (distance-half)/20)
+                edge = round(x + side*(half+SIZE[0]*amount)) - ox
+                rect = (pg.Rect(edge,0,SIZE[0]-edge,SIZE[1]) if side > 0
+                        else pg.Rect(0,0,edge,SIZE[1]))
+                rect = rect.clip(scene.get_rect())
+                if not rect.width:
+                    continue
+                scene.fill((23,24,29), rect)
+                first_seam = rect.left + (-(ox+rect.left)) % 44
+                for sx in range(first_seam, rect.right, 44):
+                    pg.draw.line(scene,(30,30,34),(sx,0),(sx,scene.get_height()))
+                jamb = rect.left if side > 0 else rect.right-1
+                pg.draw.line(scene,(53,50,46),(jamb,0),(jamb,scene.get_height()),2)
 
     def build_geometry(self, level):
         s=self.foreground
         for seq,oneway in ((level.solids,False),(level.oneways,True)):
             for world in seq:
+                if world in level.passage_lintels:
+                    continue  # the authored bulkhead supplies this face
                 rr=pg.Rect(world.x//2,world.y//2,(world.right+1)//2-world.x//2,(world.bottom+1)//2-world.y//2)
                 for i,reg in enumerate(REGIONS):
                     a,b=self.region_starts[i:i+2]
@@ -361,6 +219,13 @@ class PixelWorld:
                 rise = round((1+math.sin(t*2.2))*8)
                 pg.draw.rect(scene,shade(wall,1.17),(xx-4,yy-rise,8,31))
                 pg.draw.rect(scene,shade(wall,.72),(xx-size,yy-rise,2*size,7))
+            elif kind == 'lift':
+                yy += round(30*math.sin(t*.54+x))
+                pg.draw.rect(scene,shade(wall,.54),(xx-size,yy,2*size,11))
+                pg.draw.line(scene,shade(wall,1.22),(xx-size,yy),(xx+size,yy),2)
+                for dx in (-20,0,20):
+                    pg.draw.line(scene,shade(wall,.96),(xx+dx,yy-14),(xx+dx,yy))
+                pg.draw.line(scene,shade(wall,.96),(xx-20,yy-14),(xx+20,yy-14))
             else:
                 pg.draw.rect(scene,(44,29,28),(xx-size,yy-3,size*2,12))
                 for i in range(10):
@@ -385,6 +250,7 @@ class PixelWorld:
             a,b=max(ox,left),min(ox+SIZE[0],right)
             if a<b:
                 s.blit(image,(a-ox,-oy),(a-left,0,b-a,image.get_height()))
+        self.sky_clouds(s, ox, oy, t)
         for x, strip in self.transitions:
             if x < ox+SIZE[0] and x+strip.get_width() > ox:
                 s.blit(strip,(x-ox,-oy))

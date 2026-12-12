@@ -1,0 +1,116 @@
+{
+  "driver": "windows",
+  "resolution": [
+    1280,
+    720
+  ],
+  "renderer": "pixel",
+  "lighting": "atmospheric",
+  "crt": "subtle",
+  "upper": {
+    "title_prep_ms": 1138.61,
+    "first_play_render_ms": 73.719,
+    "frames": 5602,
+    "approach": {
+      "seconds": 63.42,
+      "hp": 125,
+      "sparks": 325,
+      "relics": [
+        "heart",
+        "swift",
+        "ward"
+      ],
+      "rewards": []
+    },
+    "victory": {
+      "seconds": 90.75,
+      "hp": 97,
+      "sparks": 475,
+      "damage": 1119
+    },
+    "render_ms": {
+      "p50": 3.837,
+      "p95": 4.506,
+      "max": 6.908
+    },
+    "render_flip_ms": {
+      "p50": 4.175,
+      "p95": 5.198,
+      "max": 12.344
+    }
+  },
+  "lower": {
+    "title_prep_ms": 343.871,
+    "first_play_render_ms": 4.029,
+    "frames": 6013,
+    "approach": {
+      "seconds": 68.1,
+      "hp": 125,
+      "sparks": 344,
+      "relics": [
+        "heart",
+        "ward"
+      ],
+      "rewards": [
+        "lower_cache"
+      ]
+    },
+    "victory": {
+      "seconds": 97.6,
+      "hp": 97,
+      "sparks": 494,
+      "damage": 1239
+    },
+    "render_ms": {
+      "p50": 3.833,
+      "p95": 4.492,
+      "max": 6.918
+    },
+    "render_flip_ms": {
+      "p50": 4.162,
+      "p95": 5.149,
+      "max": 8.038
+    }
+  },
+  "transition_frames_15hz": {
+    "1390": 19,
+    "2990": 19,
+    "4480": 19
+  },
+  "capped": {
+    "typical": {
+      "render_ms": {
+        "p50": 3.634,
+        "p95": 4.037,
+        "max": 6.415
+      },
+      "full_work_ms": {
+        "p50": 4.279,
+        "p95": 7.382,
+        "max": 8.41
+      },
+      "frame_interval_ms": {
+        "p50": 16.504,
+        "p95": 16.971,
+        "max": 19.278
+      }
+    },
+    "stress": {
+      "render_ms": {
+        "p50": 4.272,
+        "p95": 4.709,
+        "max": 6.85
+      },
+      "full_work_ms": {
+        "p50": 5.208,
+        "p95": 9.688,
+        "max": 12.319
+      },
+      "frame_interval_ms": {
+        "p50": 16.375,
+        "p95": 17.518,
+        "max": 19.896
+      }
+    }
+  }
+}

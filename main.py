@@ -678,7 +678,10 @@ class Game:
                 pygame.draw.circle(surf, pr["color"], center, pr["r"])
                 pygame.draw.circle(surf, (255, 250, 230), center, max(1, pr["r"] // 2))
         for e in ents:
-            e.draw(surf, self.cam, t, pixel=True)
+            if e is self.boss:
+                e.draw(surf, self.cam, t, pixel=True, cues=False)
+            else:
+                e.draw(surf, self.cam, t, pixel=True)
         self.player.draw(surf, self.cam, t, pixel=True)
         self.fx.draw(surf, pixel=True)
         self.level.draw_bulkheads(surf, self.cam, t)
@@ -689,6 +692,12 @@ class Game:
         if lighting != 'original':
             self._pixel_actors.blit(world.actor_field, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
         native.blit(self._pixel_actors, (0, 0))
+        if self.boss_active and self.boss is not None and self.boss.state in ('telegraph', 'attack', 'recover'):
+            surf.fill((0, 0, 0, 0))
+            self.boss.draw_cues(surf, self.cam)
+            pygame.transform.scale(surf, SIZE, self._pixel_actors)
+            native.blit(self._pixel_actors, (0, 0))
+        world.cover_unseen_exit(native, self.cam, self.player.x)
         pygame.transform.scale(native, (VIEW_W, VIEW_H), output)
         finish(output, crt, native)
         surf = output

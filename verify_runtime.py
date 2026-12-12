@@ -84,6 +84,12 @@ def benchmark(output):
                     shot(g, name)
                     captured.add(name)
             b = g.boss
+            if upper and g.boss_active and b.state in ('telegraph', 'recover'):
+                name = f'warden-{b.state}'
+                if name not in captured:
+                    g.render(screen, scene_time=g.time)
+                    pg.image.save(screen, output/f'{name}.png')
+                    captured.add(name)
             if 'warden' not in captured and g.boss_active and b.state == 'attack' and g.projectiles:
                 shot(g, 'warden')
                 captured.add('warden')

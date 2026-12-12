@@ -68,6 +68,37 @@ class PixelWorldTests(unittest.TestCase):
         for (left, strip), (boundary, _) in zip(strips, AREAS[1:]):
             self.assertEqual(left + strip.get_width() // 2, boundary // 2)
 
+    def test_gatehouse_masks_far_room_until_the_exit(self):
+        from environment_art import PASSAGES
+        from pixel_world import SIZE
+
+        g = self.game
+        g.prepare_pixel()
+        world = g._pixel_world
+        screen = pg.Surface(SIZE)
+        marker = (220, 30, 120)
+        for (x, half, _), lintel in zip(PASSAGES, g.level.passage_lintels):
+            g.cam.x = 2 * (x - SIZE[0] // 2)
+            center = SIZE[0] // 2
+            self.assertEqual(lintel.centerx, 2 * x)
+            for side in (-1, 1):
+                outside = (center + side * (half + 60), 270)
+                for distance, visible in ((half - 1, False), (half + 21, True)):
+                    screen.fill(marker)
+                    world.cover_unseen_exit(screen, g.cam, 2 * (x + side * distance))
+                    self.assertEqual(screen.get_at(outside)[:3] == marker, visible)
+                self.assertEqual(screen.get_at((center, 270))[:3], marker)
+
+    def test_warden_windup_release_and_recovery_draw_distinct_poses(self):
+        from game_sprites import warden
+
+        core = (255, 190, 120)
+        poses = [warden('slam', 1, core, 0), warden('slam', 1, core, 3),
+                 warden('slam', 1, core, 0, True), warden('recover', 1, core)]
+        self.assertEqual(len({pg.image.tobytes(frame, 'RGBA') for frame in poses}), 4)
+        for frame in poses:
+            self.assertGreater(frame.get_bounding_rect().top, 0)
+
     def test_regions_and_physical_source_animation(self):
         g = self.game
         with patch.dict(os.environ, EMBERFALL_RENDERER='pixel'):

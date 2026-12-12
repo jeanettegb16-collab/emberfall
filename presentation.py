@@ -10,7 +10,7 @@ from data import AREAS, BOSS_X, VIEW_H, VIEW_W, WORLD_W
 from atmosphere import drifting_mist
 
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
-AMBIENT = (96, 113, 144)
+AMBIENT = (76, 88, 111)
 LIGHTING = ('original', 'directional', 'atmospheric')
 CRT = ('off', 'subtle', 'strong')
 
@@ -24,13 +24,11 @@ def preset(variable, override, options, default):
 # Native world coordinates: fixture x/y, landing plane, floor half-width, strength.
 # Leave the Foundry basin between pools; light the catwalk and its exit separately.
 LAMPS = (
-    (143, 109, 320, 63, .79), (386, 137, 320, 76, 1.00),
-    (582, 117, 294, 49, .66),
-    (766, 92, 277, 53, .83), (1005, 69, 238, 67, 1.00),
+    (818, 107, 320, 78, .94), (1005, 69, 238, 67, 1.00),
     (1161, 106, 238, 54, .91), (1307, 141, 272, 52, .85),
-    (1429, 110, 320, 70, .92),
-    (1580, 104, 278, 47, .65), (1807, 79, 236, 55, .84),
-    (2017, 111, 320, 67, .74), (2167, 107, 320, 49, .61),
+    (1375, 109, 320, 68, .96),
+    (1642, 99, 278, 56, .78), (1807, 79, 236, 55, .84),
+    (2017, 111, 320, 67, .74), (2124, 118, 320, 51, .89),
     (2332, 115, 320, 72, .95), (2478, 81, 320, 89, .94),
     (2755, 106, 320, 65, .84),                      # condenser valves
     (3064, 88, 287, 51, .78), (3274, 65, 208, 69, .96),  # lift catwalks
@@ -73,12 +71,12 @@ def lamp_maps(height, width, strength):
             bounce = smooth(1 - math.hypot(x/(width*1.19), (y-height)/34))
             glow = smooth(1 - math.hypot(x/16, y/16))
             cone = angle * (.57 + .43*smooth(t)) if inside else 0
-            d = strength * min(1., .72*cone + .77*pool + .13*bounce + .76*glow)
-            direct.extend(round(d*c) for c in (189, 139, 79))
+            d = strength * min(1., .92*cone + .96*pool + .15*bounce + .76*glow)
+            direct.extend(round(d*c) for c in (221, 167, 101))
             # A gently layered shaft, strongest near the fixture, visible in air only.
             mist = strength * angle * smooth(y/13) * smooth((height-y)/22) * (1-.34*t) if inside else 0
             ribs = .86 + .14*math.cos(x/max(5,spread)*15)
-            air.extend(round(c*(mist*ribs + .34*glow)) for c in (41, 29, 15))
+            air.extend(round(c*(mist*ribs + .34*glow)) for c in (26, 19, 11))
     def expand(raw):
         return pg.transform.smoothscale(pg.image.frombytes(bytes(raw), (low_w, low_h), 'RGB'), (w, h)).convert()
     return expand(direct), expand(air)
@@ -100,7 +98,7 @@ class Tungsten:
         self.fog_profile = pg.Surface((atlas[0], 1)).convert()
         self.fog_view = pg.Surface((size[0], 1)).convert()
         self.fog_gain = pg.Surface(size).convert()
-        strengths = (202, 238, 172, 255)
+        strengths = (76, 235, 151, 255)
         for x in range(atlas[0]):
             density = strengths[0]
             for i, (boundary, _) in enumerate(AREAS[1:]):
@@ -126,8 +124,8 @@ class Tungsten:
                 self.dust.append((x, y, floor, width, rng.uniform(.2,.92), rng.uniform(-.63,.63),
                                   rng.random()*math.tau, shadow))
         # Low-value near-field framing; no overlay over traversal surfaces or HUD.
-        for x, height, facing in ((13,208,1), (538,151,-1), (719,136,1), (1471,176,-1),
-                                  (1519,156,1), (2228,172,-1), (2262,167,1), (2965,193,-1),
+        for x, height, facing in ((719,136,1), (1471,176,-1),
+                                  (2262,167,1), (2965,193,-1),
                                   (3011,159,1), (3578,155,-1), (4199,193,1), (4982,164,-1),
                                   (5650,173,1), (6030,188,-1), (6550,211,-1)):
             s = self.silhouettes
@@ -135,6 +133,8 @@ class Tungsten:
                  (x+21*facing,height-12),(x+8*facing,height),(x,height+7)]
             pg.draw.polygon(s,(17,17,25,216),p)
             pg.draw.lines(s,(61,53,56,135),False,p[1:5],2)
+        # Open-air sky keeps directional daylight, without a ceiling rig.
+        self.direct.fill((207, 214, 221), (0, 0, AREAS[1][0]//2-76, atlas[1]))
         self.landmarks()
 
     def landmarks(self):

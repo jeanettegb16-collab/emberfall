@@ -374,7 +374,7 @@ class Boss(Enemy):
                     game.audio.sfx("heavy_hit")
                     game.fx.shake(5, .22)
 
-    def draw(self, surf, cam, time, pixel=False):
+    def draw(self, surf, cam, time, pixel=False, *, cues=True):
         ox, oy = cam.offset()
         x = int(self.x - ox)
         y = int(self.y - oy)
@@ -393,7 +393,14 @@ class Boss(Enemy):
             if not (-150 < x < surf.get_width()+150):
                 return
             mood = self.attack_name if tele or self.state == "attack" else self.state
-            place(surf, warden(mood, f, core), x, y)
+            release = self.state == "attack"
+            if tele:
+                beat = min(3, int(4 * (1 - self.t / self.MOVES[mood][0])))
+            elif mood in ("approach", "charge") and self.vx:
+                beat = int(self.x / 16) % 4
+            else:
+                beat = 0
+            place(surf, warden(mood, f, core, beat, release), x, y)
         else:
             # legs
             pygame.draw.rect(surf, (70, 52, 58), (x - 34, y - 34, 24, 34))
@@ -415,10 +422,23 @@ class Boss(Enemy):
             # head
             pygame.draw.rect(surf, (96, 66, 60), (x - 16, y - 128, 32, 20), border_radius=6)
             pygame.draw.rect(surf, core, (x + (4 if f > 0 else -12), y - 122, 9, 4))
-        if tele or self.state == "attack":
-            self._draw_tell(surf, ox, oy, x, y, core)
-        elif self.state == "recover":
-            pygame.draw.arc(surf, core, (x - 26, y - 112, 52, 48), .3, 5.6, 3)
+        if cues:
+            self.draw_cues(surf, cam)
+
+    def draw_cues(self, surf, cam):
+        if self.state not in ('telegraph', 'attack', 'recover'):
+            return
+        ox, oy = cam.offset()
+        x, y = int(self.x-ox), int(self.y-oy)
+        if not -325 < x < surf.get_width()+325:
+            return
+        if self.state == 'recover':
+            pygame.draw.arc(surf, (255,245,174), (x-26,y-112,52,48), .3, 5.6, 3)
+        else:
+            color = self.CUES[self.attack_name]
+            if self.state == 'attack':
+                color = tuple(round(c*.8) for c in color)
+            self._draw_tell(surf, ox, oy, x, y, color)
 
     def _draw_tell(self, surf, ox, oy, x, y, color):
         a, f = self.attack_name, self.facing
