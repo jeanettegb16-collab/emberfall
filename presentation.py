@@ -8,6 +8,7 @@ import pygame as pg
 
 from data import AREAS, BOSS_X, VIEW_H, VIEW_W, WORLD_W
 from atmosphere import drifting_mist
+import scene_art
 
 ADD, MUL = pg.BLEND_RGB_ADD, pg.BLEND_RGB_MULT
 AMBIENT = (76, 88, 111)
@@ -90,6 +91,13 @@ class Tungsten:
         self.air = pg.Surface(atlas).convert()
         self.fixtures = pg.Surface(atlas, pg.SRCALPHA).convert_alpha()
         self.silhouettes = pg.Surface(atlas, pg.SRCALPHA).convert_alpha()
+        # Baked hardware replaces the drawn rig; the light field stays dynamic.
+        baked_fixtures = scene_art.frame("tungsten/fixtures")
+        baked_silhouettes = scene_art.frame("tungsten/silhouettes")
+        if baked_fixtures is not None:
+            self.fixtures.blit(baked_fixtures, (0, 0))
+        if baked_silhouettes is not None:
+            self.silhouettes.blit(baked_silhouettes, (0, 0))
         self.direct.fill(AMBIENT)
         self.air.fill((0, 0, 0))
         self.dust = []
@@ -119,23 +127,29 @@ class Tungsten:
                 shadow[xx] = cutoff
                 self.direct.blit(direct, (xx,top), (xx-left,0,1,cutoff-top+4), special_flags=ADD)
                 self.air.blit(air, (xx,top), (xx-left,0,1,cutoff-top), special_flags=ADD)
-            self.fixture(x, y, width > 75)
+            if baked_fixtures is None:
+                self.fixture(x, y, width > 75)
             for _ in range(8):
                 self.dust.append((x, y, floor, width, rng.uniform(.2,.92), rng.uniform(-.63,.63),
                                   rng.random()*math.tau, shadow))
         # Low-value near-field framing; no overlay over traversal surfaces or HUD.
+        if baked_silhouettes is None:
+            self._near_field()
+        # Open-air sky keeps directional daylight, without a ceiling rig.
+        self.direct.fill((207, 214, 221), (0, 0, AREAS[1][0]//2-76, atlas[1]))
+        if baked_silhouettes is None:
+            self.landmarks()
+
+    def _near_field(self):
+        s = self.silhouettes
         for x, height, facing in ((719,136,1), (1471,176,-1),
                                   (2262,167,1), (2965,193,-1),
                                   (3011,159,1), (3578,155,-1), (4199,193,1), (4982,164,-1),
                                   (5650,173,1), (6030,188,-1), (6550,211,-1)):
-            s = self.silhouettes
             p = [(x,0),(x+34*facing,0),(x+31*facing,height-35),(x+19*facing,height-26),
                  (x+21*facing,height-12),(x+8*facing,height),(x,height+7)]
             pg.draw.polygon(s,(17,17,25,216),p)
             pg.draw.lines(s,(61,53,56,135),False,p[1:5],2)
-        # Open-air sky keeps directional daylight, without a ceiling rig.
-        self.direct.fill((207, 214, 221), (0, 0, AREAS[1][0]//2-76, atlas[1]))
-        self.landmarks()
 
     def landmarks(self):
         s = self.silhouettes

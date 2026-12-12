@@ -8,6 +8,8 @@ import math
 
 import pygame as pg
 
+import extra_art
+import scene_art
 from study_sprites import INK, DARK, STEEL, EDGE, RUST, FIRE, sprite
 
 ANCHOR = (48, 76)
@@ -109,9 +111,7 @@ def finish(image, facing):
     return pg.transform.scale_by(image,2)
 
 
-@lru_cache(maxsize=160)
-def knight(pose, weapon, facing, direction=None):
-    image,poly,line=canvas()
+def _knight_body(poly, line, pose, weapon):
     (px,py),(hx,hy),(sx,sy),(wx,wy),(fx,fy),(rx,ry),(cx,cy),angle=KNIGHT[pose]
     # Cape and greaves create broad silhouette changes, independent of the weapon.
     poly([(sx-6,sy-3),(sx-3,sy+7),(px-6,py+5),(cx+4,cy-2),(cx,cy),
@@ -136,6 +136,8 @@ def knight(pose, weapon, facing, direction=None):
     line([(hx+4,hy),(hx+5,hy)],FIRE)
     poly([(sx-2,sy-4),(sx+3,sy-4),(sx+6,sy+1),(wx+2,wy-2),
           (wx+3,wy+2),(wx,wy+3),(sx,sy+4),(sx-4,sy+1)],STEEL)
+def _knight_weapon(poly, line, pose, weapon, direction=None):
+    (px,py),(hx,hy),(sx,sy),(wx,wy),(fx,fy),(rx,ry),(cx,cy),angle=KNIGHT[pose]
     a=(angle if direction is None else direction)*math.tau/8
     dx,dy=math.cos(a),math.sin(a)
 
@@ -165,11 +167,37 @@ def knight(pose, weapon, facing, direction=None):
         poly([point(-5,-1),point(1,-1),point(8,-3),point(21),point(9,3),point(1,1),point(-5,1)],STEEL)
         line([point(5,-1),point(21)],(221,201,156))
         line([point(2,-3),point(2,3)],(184,117,71))
+
+
+# Authored swing order for the runtime library's normalized progress clips.
+WEAPON_CLIPS = {'blade': ('blade_draw','blade_cut','blade_rise','blade_finish','blade_follow'),
+                'hammer': ('hammer_draw','hammer_high','hammer_hit','hammer_follow'),
+                'lance': ('lance_draw','lance_hit','lance_follow'),
+                'arc': ('arc_draw','arc_charge','arc_hit','arc_follow')}
+
+
+def body_native(pose, weapon='blade'):
+    """Native-size body layer, before flip and display scale."""
+    image,poly,line=canvas()
+    _knight_body(poly,line,pose,weapon)
+    return image
+
+
+def weapon_native(pose, weapon, direction=None):
+    """Native-size weapon layer for one pose and eighth-turn aim."""
+    image,poly,line=canvas()
+    _knight_weapon(poly,line,pose,weapon,direction)
+    return image
+
+
+@lru_cache(maxsize=160)
+def knight(pose, weapon, facing, direction=None):
+    image=body_native(pose,weapon)
+    image.blit(weapon_native(pose,weapon,direction),(0,0))
     return finish(image,facing)
 
 
-@lru_cache(maxsize=96)
-def enemy(kind, mood, beat, facing):
+def enemy_native(kind, mood, beat):
     image,poly,line=canvas()
     if kind in ('wick','bulwark') and mood not in ('hurt','collapse'):
         base=sprite(kind,2 if mood=='tell' else 0)
@@ -180,7 +208,7 @@ def enemy(kind, mood, beat, facing):
         if kind=='bulwark' and mood=='tell':
             poly([(8,-23),(19,-22),(23,-17),(19,-8),(12,-5),(8,-9)],(119,94,65))
             line([(10,-22),(18,-21),(22,-17),(19,-9)],EDGE)
-        return finish(image,facing)
+        return image
     if kind=='skitter':
         rise=-3 if mood=='attack' else 1 if mood=='tell' else -beat
         poly([(-12,-7+rise),(-8,-14+rise),(4,-13+rise),(13,-9+rise),(11,-5),(2,-3),(-8,-4)],(111,77,54))
@@ -200,15 +228,19 @@ def enemy(kind, mood, beat, facing):
             poly([(cx-5,h+2),(cx-9,h-8),(cx-3,h-2),(cx+3,h-3),(cx+7,h-8),(cx+6,h+3)],(174,133,143))
         if not terminal:
             line([(cx+3,h+9),(cx+10,h+12-(5 if mood=='tell' else 0)),(cx+14,h+11)],shade_cloak(cloak),2)
-    return finish(image,facing)
+    return image
+
+
+@lru_cache(maxsize=96)
+def enemy(kind, mood, beat, facing):
+    return finish(enemy_native(kind,mood,beat),facing)
 
 
 def shade_cloak(c):
     return tuple(min(255,k+42) for k in c)
 
 
-@lru_cache(maxsize=192)
-def warden(mood, facing, core, beat=0, release=False):
+def warden_native(mood, core, beat=0, release=False):
     """Armored industrial biped, with a recessed head and articulated tool arm."""
     image, poly, line = canvas()
     soot, iron, armor, bevel = (30,32,39), (69,66,65), (111,103,88), (178,153,112)
@@ -286,7 +318,12 @@ def warden(mood, facing, core, beat=0, release=False):
     line([tip(-3,-4),tip(6,-5),tip(length-1,-3)],bevel,2)
     line([tip(6,1),tip(length-1,1)],soot,2)
     line([tip(length,-3),tip(length,2)],core,2)
-    return finish(image,facing)
+    return image
+
+
+@lru_cache(maxsize=192)
+def warden(mood, facing, core, beat=0, release=False):
+    return finish(warden_native(mood,core,beat,release),facing)
 
 
 def place(surface, image, x, y):
@@ -300,6 +337,13 @@ def strike_trail(surface, x, y, facing, attack):
     d=attack['data']
     progress=min(1,attack['t']/d['active'])
     w=attack['weapon']
+    slot = scene_art.data(extra_art.TRAIL, w) or extra_art.TRAIL
+    image = scene_art.frame(slot, progress=progress)
+    if image is not None:
+        if facing < 0:
+            image = pg.transform.flip(image, True, False)
+        surface.blit(image, image.get_rect(midbottom=(x + facing * 12, y - 6)))
+        return
     if w=='lance':
         r=round(d['box'][0]*(.53+.36*progress))
         for k in (-7,4):

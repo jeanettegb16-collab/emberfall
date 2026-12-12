@@ -5,6 +5,8 @@ from random import Random
 
 import pygame as pg
 
+import scene_art
+
 
 class Noise:
     """Periodic cubic value noise; wrapping the lattice also wraps its derivatives."""
@@ -81,7 +83,7 @@ def mist_tile(index):
 
 def drifting_mist(scene, ox, oy, t):
     for i, y, speed in ((0,93,3.1),(1,220,-6.0)):
-        tile = mist_tile(i)
+        tile = scene_art.frame(f"fog/{i}", time=t) or mist_tile(i)
         width = tile.get_width()
         x = -round(ox*(.37+i*.22)+t*speed) % width - width
         while x < scene.get_width():
@@ -90,9 +92,15 @@ def drifting_mist(scene, ox, oy, t):
 
 
 def plume(scene, x, y, t):
-    frames = plumes()
-    fire, smoke = frames[int(t*15) % len(frames)]
-    # Caller supplies a stable time offset per fixture; camera motion never changes phase.
-    offset = (x-28, y-87)
-    scene.blit(smoke, offset)
-    scene.blit(fire, offset)
+    fire = scene_art.frame("fire", time=t)
+    smoke = scene_art.frame("smoke", time=t)
+    if fire is None or smoke is None:
+        frames = plumes()
+        fallback = frames[int(t*15) % len(frames)]
+        fire = fire or fallback[0]
+        smoke = smoke or fallback[1]
+    for name, image in (("smoke",smoke), ("fire",fire)):
+        if scene_art.slot(name) is None:
+            scene.blit(image, image.get_rect(midbottom=(x,y+1)))
+        else:
+            scene_art.place(scene,name,x,y,image=image)

@@ -12,6 +12,7 @@ import pygame as pg
 from data import AREAS, ARENA_START, VIEW_H, VIEW_W, WORLD_W
 from foundry_lighting import radial, response
 from presentation import AMBIENT, Tungsten
+import scene_art
 from atmosphere import mist_tile, plume, plumes
 from environment_art import BUILDERS, PASSAGES, cloud_tile, passage
 
@@ -39,6 +40,27 @@ REGIONS = (
 
 def shade(color, f):
     return tuple(min(255, round(c * f)) for c in color)
+
+
+def _source(row):
+    """Rebuild a light-source tuple from its captured metadata row."""
+    x, y, r, color, bounds, kind = row
+    return (x, y, r, tuple(color), tuple(bounds) if bounds else None, kind)
+
+
+def _machine(row):
+    """Rebuild a machinery tuple from its captured metadata row."""
+    x, y, size, wall, kind = row
+    return (x, y, size, tuple(wall), kind)
+
+
+class _Rig:
+    """Collects the light rig a fallback build discovers, without drawing it."""
+
+    def __init__(self, starts):
+        self.sources = []
+        self.mechanisms = []
+        self.region_starts = starts
 
 
 @lru_cache(maxsize=32)
@@ -89,21 +111,18 @@ class PixelWorld:
         self.actor_field = pg.Surface(SIZE).convert()
         self.lit_geometry = pg.Surface(SIZE, pg.SRCALPHA).convert_alpha()
         self.tungsten = Tungsten(level, SIZE)
-        self.foreground = pg.Surface((WORLD_W//2, SIZE[1]+24), pg.SRCALPHA).convert_alpha()
         self.zones = []
         self.sources = []
         self.mechanisms = []
         self.region_starts = [x//2 for x, _ in AREAS] + [WORLD_W//2]
-        for i, region in enumerate(REGIONS):
-            self.zones.append(self.build_zone(i, region))
+        self.foreground = self.build_foreground(level)
+        self.zones = self.build_backdrop()
         self.transitions = self.build_transitions()
-        plumes()
-        mist_tile(0)
-        mist_tile(1)
-        for x in (260, 1040, 1440, 2070, 2575):
-            pg.draw.rect(self.foreground, (22,22,25), (x,319,24,2))
-        self.build_geometry(level)
-        self.build_hazards(level)
+        if scene_art.clip('fire') is None or scene_art.clip('smoke') is None:
+            plumes()
+        for i in (0,1):
+            if scene_art.clip(f"fog/{i}") is None:
+                mist_tile(i)
         light_variants = {(r, c) for _, _, r, c, _, _ in self.sources}
         light_variants.update((r, shade(c, DIRECT_GAIN[kind])) for _, _, r, c, _, kind in self.sources)
         for radius, color in sorted(light_variants):
@@ -112,21 +131,61 @@ class PixelWorld:
         for color in ((66,32,11), (79,38,13), (23,84,77), (25,88,86)):
             radial(56, color)
 
-    def build_zone(self, i, region):
-        left, right = self.region_starts[i:i+2]
-        scene = pg.Surface((right-left, SIZE[1]+24)).convert()
-        BUILDERS[i](scene, self, left, region)
-        return scene
+    def build_foreground(self, level):
+        """Terrain and hazards: the baked strip when it ships, else the build."""
+        baked = scene_art.frame("foreground/terrain")
+        if baked is not None:
+            return baked
+        s = pg.Surface((WORLD_W//2, SIZE[1]+24), pg.SRCALPHA).convert_alpha()
+        for x in (260, 1040, 1440, 2070, 2575):
+            pg.draw.rect(s, (22,22,25), (x,319,24,2))
+        self.foreground = s
+        self.build_geometry(level)
+        self.build_hazards(level)
+        return s
+
+    def build_backdrop(self):
+        """Per-area backgrounds plus the light rig they were authored with.
+
+        Placement arrives as metadata captured from the fallback build, so a
+        complete asset set never pays for the procedural build. Every slot falls
+        back on its own when its PNG is missing; collision is never touched.
+        """
+        zones = []
+        for i, region in enumerate(REGIONS):
+            left, right = self.region_starts[i:i+2]
+            image = scene_art.frame(f"zone/{i}")
+            if image is None:
+                image = pg.Surface((right-left, SIZE[1]+24)).convert()
+                BUILDERS[i](image, self, left, region)
+            zones.append(image)
+        placed = scene_art.meta("placement")
+        if placed:
+            self.sources = [_source(row) for row in placed["sources"]]
+            self.mechanisms = [_machine(row) for row in placed["mechanisms"]]
+        elif not self.sources:
+            # Baked backgrounds without placement metadata: recover the rig from
+            # a throwaway build so the scene still lights and animates correctly.
+            rig = _Rig(self.region_starts)
+            for i, region in enumerate(REGIONS):
+                left, right = self.region_starts[i:i+2]
+                BUILDERS[i](pg.Surface((right-left, SIZE[1]+24)).convert(), rig, left, region)
+            self.sources, self.mechanisms = rig.sources, rig.mechanisms
+        return zones
 
     def build_transitions(self):
-        return [(x-half, passage(i, half, lintel, SIZE[1]+24))
-                for i, (x, half, lintel) in enumerate(PASSAGES)]
+        strips = []
+        for i, (x, half, lintel) in enumerate(PASSAGES):
+            strip = scene_art.frame(f"gatehouse/{i}")
+            strips.append((x-half, strip if strip is not None
+                           else passage(i, half, lintel, SIZE[1]+24)))
+        return strips
 
     def sky_clouds(self, scene, ox, oy, t):
         # The sky plane ends above the highest distant masonry.
         clip = pg.Rect(-ox, -oy, PASSAGES[0][0]-PASSAGES[0][1], 78)
         scene.set_clip(clip)
-        tile = cloud_tile()
+        tile = scene_art.frame("cloud", time=t) or cloud_tile()
         w = tile.get_width()
         for y, speed in ((-54, 3.5), (-14, 7)):
             x = -int(ox*.32 + t*speed) % w
@@ -202,10 +261,12 @@ class PixelWorld:
             self.sources.append((a,284,56,(79,38,13),None,'torch'))
         pg.draw.line(self.foreground,(194,122,90),(x-12,318),(x+12,318))
 
-    def animate_machinery(self, scene, ox, oy, t):
+    def animate_machinery(self, scene, ox, oy, t, *, baked=True):
         for x, y, size, wall, kind in self.mechanisms:
             xx, yy = x-ox, y-oy
             if not -64 < xx < SIZE[0]+64:
+                continue
+            if baked and scene_art.place(scene, f'props/machinery/{kind}-{x}', xx, yy, time=t) is not None:
                 continue
             if kind == 'wheel':
                 pg.draw.circle(scene,shade(wall,.55),(xx,yy),size-5)
@@ -246,22 +307,29 @@ class PixelWorld:
         ox,oy=(round(n/2) for n in cam.offset())
         s.fill(REGIONS[0].sky)
         for i,image in enumerate(self.zones):
+            image = scene_art.frame(f'zone/{i}', time=t) or image
             left,right=self.region_starts[i:i+2]
             a,b=max(ox,left),min(ox+SIZE[0],right)
             if a<b:
                 s.blit(image,(a-ox,-oy),(a-left,0,b-a,image.get_height()))
         self.sky_clouds(s, ox, oy, t)
-        for x, strip in self.transitions:
+        for i, (x,strip) in enumerate(self.transitions):
+            strip = scene_art.frame(f'gatehouse/{i}', time=t) or strip
             if x < ox+SIZE[0] and x+strip.get_width() > ox:
                 s.blit(strip,(x-ox,-oy))
         self.animate_machinery(s, ox, oy, t)
+        for item in scene_art.meta('decor', ()):
+            x,y = item['at']
+            if ox-640 <= x <= ox+2*SIZE[0]:
+                scene_art.place(s,item['slot'],x-ox,y-oy,time=t)
         theatrical = lighting != 'original'
         start=max(0,ox)
+        terrain = scene_art.frame('foreground/terrain', time=t) or self.foreground
         if theatrical:
             self.field.fill(AMBIENT)
             self.tungsten.visible(self.field, self.tungsten.direct, ox, oy)
         else:
-            s.blit(self.foreground,(start-ox,-oy),(start,0,SIZE[0]-start+ox,self.foreground.get_height()))
+            s.blit(terrain,(start-ox,-oy),(start,0,SIZE[0]-start+ox,terrain.get_height()))
             self.field.fill((203,209,218))
         for x,y,r,color,bounds,kind in self.sources:
             flicker = kind != 'window' and math.sin(t*7+x) < -.24
@@ -283,7 +351,7 @@ class PixelWorld:
                 self.tungsten.atmosphere(s, ox, oy, t)
             # Material surfaces keep their light response but block background mist.
             self.lit_geometry.fill((0,0,0,0))
-            self.lit_geometry.blit(self.foreground,(start-ox,-oy),(start,0,SIZE[0]-start+ox,self.foreground.get_height()))
+            self.lit_geometry.blit(terrain,(start-ox,-oy),(start,0,SIZE[0]-start+ox,terrain.get_height()))
             self.lit_geometry.blit(self.field,(0,0),special_flags=MUL)
             s.blit(self.lit_geometry,(0,0))
             self.tungsten.visible(s, self.tungsten.fixtures, ox, oy)
@@ -300,14 +368,17 @@ class PixelWorld:
                     plume(s,xx+j*22,yy+19,t+x*.17+j*.45)
             elif kind == 'torch':
                 # Small practicals are steady coals; large hearths carry the animated plumes.
-                pg.draw.line(s,(224,128,62),(xx-2,yy+1),(xx+2,yy+1),3)
-                pg.draw.line(s,(255,200,106),(xx-1,yy),(xx+1,yy))
+                if scene_art.place(s,'props/torch_glow',xx,yy,time=t) is None:
+                    pg.draw.line(s,(224,128,62),(xx-2,yy+1),(xx+2,yy+1),3)
+                    pg.draw.line(s,(255,200,106),(xx-1,yy),(xx+1,yy))
         for actor in actors:
             x,y=round(actor.x/2)-ox,round(actor.y/2)-oy
             if -30<x<SIZE[0]+30 and 0<y<SIZE[1] and (actor.on_ground if hasattr(actor,'on_ground') else True):
                 light = self.field.get_at((x, min(y-2, SIZE[1]-1))) if 0 <= x < SIZE[0] else AMBIENT
                 width = 20 if light[0] >= 170 else 15
                 tone = (42,33,29) if light[0] >= 170 else (22,24,30)
-                pg.draw.ellipse(s,tone,(x-width//2,y-1,width,3))
-                pg.draw.ellipse(s,(17,17,22),(x-4,y-1,9,2))
+                name = 'fx/contact_shadow_lit' if width == 20 else 'fx/contact_shadow'
+                if scene_art.place(s,name,x,y) is None:
+                    pg.draw.ellipse(s,tone,(x-width//2,y-1,width,3))
+                    pg.draw.ellipse(s,(17,17,22),(x-4,y-1,9,2))
         return s

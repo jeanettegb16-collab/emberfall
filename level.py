@@ -2,6 +2,8 @@
 pickups and all environment rendering (parallax included)."""
 import math
 import pygame
+import extra_art
+import scene_art
 from data import (SOLIDS, ONEWAYS, SPIKES, LAVA, CHECKPOINTS, COINS, HEALS,
                   RELIC_PICKUPS, GROUND_Y, VIEW_W, VIEW_H, WORLD_W, ARENA_START, ROOMS, ENCOUNTERS)
 
@@ -93,8 +95,12 @@ class Level:
                 continue
             opened = gate['open']
             steel, brass = (66, 57, 54), (146, 111, 73)
+            jamb_art = scene_art.frame(extra_art.BULKHEAD_JAMB)
             for side in (-1, 1):
                 jamb = x + 48 * side
+                if jamb_art is not None:
+                    surf.blit(jamb_art, jamb_art.get_rect(midbottom=(jamb, floor)))
+                    continue
                 pygame.draw.rect(surf, (27,26,30), (jamb-15, floor-645, 30, 641))
                 pygame.draw.rect(surf, steel, (jamb-10, floor-625, 20, 625))
                 pygame.draw.line(surf, brass, (jamb-9, floor-615), (jamb-9, floor-2), 2)
@@ -103,14 +109,24 @@ class Level:
             if opened < 1:
                 # The panel never leaves a Knight-sized gap until collision clears.
                 bottom = floor - round(50 * opened)
-                pygame.draw.rect(surf, (38,33,35), (x-36, floor-640, 72, bottom-floor+640))
-                for y in range(bottom-10, floor-642, -20):
-                    pygame.draw.rect(surf, steel, (x-34, y-12, 68, 12))
-                    pygame.draw.line(surf, brass, (x-32,y-12),(x+31,y-12),2)
+                panel = scene_art.frame(extra_art.BULKHEAD_PANEL)
+                if panel is not None:
+                    visible = max(0, bottom - (floor - 640))
+                    surf.blit(panel, (x - panel.get_width() // 2, floor - 640),
+                              (0, 0, panel.get_width(), min(visible, panel.get_height())))
+                else:
+                    pygame.draw.rect(surf, (38,33,35), (x-36, floor-640, 72, bottom-floor+640))
+                    for y in range(bottom-10, floor-642, -20):
+                        pygame.draw.rect(surf, steel, (x-34, y-12, 68, 12))
+                        pygame.draw.line(surf, brass, (x-32,y-12),(x+31,y-12),2)
             lamp = (139, 248, 188) if opened == 1 else (255, 198, 112) if gate['cleared'] else (245, 95, 60)
-            pygame.draw.rect(surf, (32,28,28), (x-26,floor-250,52,19))
-            for dx in (-14,0,14):
-                pygame.draw.circle(surf, lamp, (x+dx,floor-241), 4)
+            lamp_art = scene_art.frame(extra_art.bulkhead_lamp(gate['cleared'], opened))
+            if lamp_art is not None:
+                surf.blit(lamp_art, lamp_art.get_rect(center=(x, floor - 241)))
+            else:
+                pygame.draw.rect(surf, (32,28,28), (x-26,floor-250,52,19))
+                for dx in (-14,0,14):
+                    pygame.draw.circle(surf, lamp, (x+dx,floor-241), 4)
 
 
     # -------------------------------------------------------------- physics --
@@ -332,6 +348,9 @@ class Level:
                 continue
             x = int(c["x"] - ox)
             y = int(c["y"] - oy)
+            name = extra_art.BRAZIER_LIT if c["active"] else extra_art.BRAZIER
+            if scene_art.place(surf, name, x, y, time=time) is not None:
+                continue
             pygame.draw.rect(surf, (70, 60, 74), (x - 4, y - 52, 8, 52))
             pygame.draw.polygon(surf, (90, 78, 94), [(x - 16, y - 52), (x + 16, y - 52), (x, y - 34)])
             if c["active"]:
@@ -347,6 +366,8 @@ class Level:
                 continue
             x = int(c["x"] - ox)
             y = int(c["y"] - oy + 4 * math.sin(time * 3 + c["x"]))
+            if scene_art.place(surf, extra_art.PICKUPS['coin'], x, y, time=time) is not None:
+                continue
             w = max(2, int(abs(math.sin(time * 4 + c["x"])) * (16 if c["v"] > 5 else 10)))
             col = (255, 190, 60) if c["v"] <= 5 else (255, 120, 40)
             pygame.draw.ellipse(surf, col, (x - w // 2, y - 8, w, 16))
@@ -358,6 +379,8 @@ class Level:
                 continue
             x = int(h["x"] - ox)
             y = int(h["y"] - oy + 4 * math.sin(time * 3 + h["x"]))
+            if scene_art.place(surf, extra_art.PICKUPS['heal'], x, y, time=time) is not None:
+                continue
             pygame.draw.circle(surf, (255, 80, 90), (x, y), 10)
             pygame.draw.circle(surf, (255, 160, 170), (x - 3, y - 3), 3)
             pygame.draw.ellipse(surf, (120, 200, 90), (x - 2, y - 18, 10, 8))
@@ -368,6 +391,8 @@ class Level:
                 continue
             x = int(r["x"] - ox)
             y = int(r["y"] - oy + 5 * math.sin(time * 2.4 + r["x"]))
+            if scene_art.place(surf, extra_art.PICKUPS['relic'], x, y, time=time) is not None:
+                continue
             col = {"swift": (160, 220, 255), "heart": (255, 90, 80), "ward": (170, 130, 255)}.get(r["key"], (200, 200, 200))
             pygame.draw.polygon(surf, col, [(x, y - 14), (x + 11, y), (x, y + 14), (x - 11, y)])
             pygame.draw.polygon(surf, (255, 255, 255), [(x, y - 6), (x + 5, y), (x, y + 6), (x - 5, y)], 2)

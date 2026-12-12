@@ -7,8 +7,13 @@ import random
 import pygame
 from data import ENEMIES, BOSS, GRAVITY, ARENA_START, ARENA_RIGHT
 import combat
+from export_art import EXPOSED_CORE
 
 _uid = [0]
+
+
+def _clamp01(v):
+    return 0.0 if v < 0 else 1.0 if v > 1 else float(v)
 
 
 class Enemy:
@@ -199,7 +204,16 @@ class Enemy:
             if mood is None:
                 mood = "walk" if abs(self.vx)>25 else "idle"
             beat = int(time*9)%2 if mood in ("walk","attack") else 0
-            place(surf,enemy(self.kind,mood,beat,f),x+lean,y)
+            import art_assets
+            duration = {'tell': self.def_['tele'], 'attack': self.def_['active'],
+                        'collapse': .8}.get(mood)
+            timer = self.death_t if mood == 'collapse' else self.t
+            progress = None if duration is None else 1 - _clamp01(timer / duration)
+            image = art_assets.frame(self.kind, mood, time=time, facing=f, progress=progress)
+            if image is not None:
+                art_assets.place(surf, self.kind, mood, x+lean, y, image, facing=f)
+            else:
+                place(surf, enemy(self.kind,mood,beat,f), x+lean, y)
         else:
             self._body(surf, x + lean, y - self.hh, time, fade, tele)
 
@@ -394,13 +408,30 @@ class Boss(Enemy):
                 return
             mood = self.attack_name if tele or self.state == "attack" else self.state
             release = self.state == "attack"
-            if tele:
-                beat = min(3, int(4 * (1 - self.t / self.MOVES[mood][0])))
-            elif mood in ("approach", "charge") and self.vx:
-                beat = int(self.x / 16) % 4
+            import art_assets
+            index = art_assets.core_index(core)
+            clip, progress, beat = None, None, 0
+            if index is not None:
+                if self.state == "telegraph":
+                    clip = f"{mood}_core{index}"
+                    progress = 1 - _clamp01(self.t / self.MOVES[mood][0])
+                elif self.state == "attack":
+                    clip = f"{mood}_core{index}_release"
+                    progress = 1 - _clamp01(self.t / self.MOVES[mood][1])
+                elif self.state == "recover":
+                    clip = f"recover_core{EXPOSED_CORE}"
+                    progress = 1 - _clamp01(self.t / self.MOVES[self.attack_name][2])
+                elif mood == "approach":
+                    clip = f"approach_core{index}"
+                    progress = (self.x % 64) / 64
+                else:
+                    clip = f"{mood}_core{index}"
+            image = (art_assets.frame("warden", clip, facing=f, beat=beat,
+                                      progress=progress) if clip else None)
+            if image is not None:
+                art_assets.place(surf, "warden", clip, x, y, image, facing=f)
             else:
-                beat = 0
-            place(surf, warden(mood, f, core, beat, release), x, y)
+                place(surf, warden(mood, f, core, beat, release), x, y)
         else:
             # legs
             pygame.draw.rect(surf, (70, 52, 58), (x - 34, y - 34, 24, 34))

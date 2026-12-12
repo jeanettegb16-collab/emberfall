@@ -1,6 +1,8 @@
 """HUD and all menu screens. Every value shown is read live from game state."""
 from functools import lru_cache
 import pygame
+import extra_art
+import scene_art
 from data import VIEW_W, VIEW_H, WEAPONS, WEAPON_ORDER, UPGRADES, RELICS
 
 
@@ -21,6 +23,12 @@ def bar(surf, x, y, w, h, frac, col, bg=(30, 26, 34)):
 
 @lru_cache(maxsize=32)
 def instrument_plate(w, h):
+    baked = scene_art.frame(extra_art.plate(w, h))
+    if baked is not None:
+        return baked
+    template = scene_art.frame('hud/plate/default')
+    if template is not None:
+        return pygame.transform.scale(template, (w,h))
     plate = pygame.Surface((w, h), pygame.SRCALPHA)
     shape = ((0,8),(8,0),(w-9,0),(w-1,8),(w-1,h-9),(w-9,h-1),(8,h-1),(0,h-9))
     pygame.draw.polygon(plate, (33, 32, 34, 255), shape)
@@ -34,9 +42,13 @@ def instrument_plate(w, h):
 
 
 def segmented(surf, x, y, value, maximum, color):
+    socket = scene_art.frame(extra_art.SLOT)
     for i in range(12):
         slot = pygame.Rect(x + i * 13, y, 11, 9)
-        pygame.draw.rect(surf, (17,18,21), slot)
+        if socket is not None:
+            surf.blit(socket, slot.topleft)
+        else:
+            pygame.draw.rect(surf, (17,18,21), slot)
         portion = max(0, min(1, 12 * value / maximum - i))
         fill = round(portion * 11)
         if fill:
@@ -46,6 +58,10 @@ def segmented(surf, x, y, value, maximum, color):
 
 
 def weapon_glyph(surf, key, x, y, color):
+    image = scene_art.frame(extra_art.glyph(key))
+    if image is not None:
+        surf.blit(image, image.get_rect(center=(x, y)))
+        return
     pygame.draw.circle(surf, (19,20,22), (x,y), 13)
     pygame.draw.circle(surf, (112,95,71), (x,y), 13, 1)
     if key == 'blade':
@@ -96,8 +112,12 @@ def draw_hud(surf, g, fonts, pixel=False):
         surf.blit(fonts.s.render(text, True, amber if p.energy_denied > 0 else (170,225,203)), (28,150))
         if g.state == 'play' and g.inp.pointer is not None:
             x,y = g.inp.pointer
-            for start,end in (((x-9,y),(x-4,y)),((x+4,y),(x+9,y)),((x,y-9),(x,y-4)),((x,y+4),(x,y+9))):
-                pygame.draw.line(surf,(137,229,196),start,end)
+            reticle = scene_art.frame(extra_art.RETICLE)
+            if reticle is not None:
+                surf.blit(reticle, reticle.get_rect(center=(x, y)))
+            else:
+                for start,end in (((x-9,y),(x-4,y)),((x+4,y),(x+9,y)),((x,y-9),(x,y-4)),((x,y+4),(x,y+9))):
+                    pygame.draw.line(surf,(137,229,196),start,end)
     # combo counter
     if p.combo >= 2:
         scale = min(1.4, 1 + .1 * max(0, p.combo_t - 1.7) * 10)
@@ -223,6 +243,10 @@ def rank_badges(x, y, count, size=14, step=18):
 
 
 def panel(surf, x, y, w, h):
+    image = scene_art.frame('hud/menu_panel')
+    if image is not None:
+        surf.blit(pygame.transform.scale(image, (w,h)), (x,y))
+        return
     p = pygame.Surface((w, h), pygame.SRCALPHA)
     p.fill((18, 14, 24, 235))
     pygame.draw.rect(p, (255, 140, 60, 255), (0, 0, w, h), 2, border_radius=8)
@@ -368,7 +392,10 @@ class SettingsScreen:
             surf.blit(fonts.m.render(mark + name + ("  [muted]" if mute else ""), True,
                                      (240, 235, 245) if self._focus == i else (180, 175, 190)),
                       (x0, y))
-            bar(surf, x0, y + 30, self.SLIDER_W, 12, vol, (120, 190, 220))
+            if scene_art.blit(surf, extra_art.SLIDER, (x0,y+30)) is None:
+                bar(surf, x0, y + 30, self.SLIDER_W, 12, vol, (120, 190, 220))
+            elif vol > 0:
+                pygame.draw.rect(surf, (120,190,220), (x0+2,y+32,round((self.SLIDER_W-4)*vol),8))
             hx = int(x0 + self.SLIDER_W * max(0.0, min(1.0, vol)))
             pygame.draw.rect(surf, (235, 230, 245) if not mute else (120, 116, 130),
                              (hx - 3, y + 26, 6, 20), border_radius=2)
@@ -424,7 +451,9 @@ class ForgeScreen:
             surf.blit(fonts.m.render(("> " if i == self.sel else "   ") + u["name"] + " - " + u["desc"],
                                      True, col), (x0, y))
             for j, rect in enumerate(rank_badges(x0 + 380, y + 2, u["max"])):
-                pygame.draw.rect(surf, (255, 190, 60) if j < lvl else (70, 66, 80), rect, border_radius=2)
+                key = extra_art.RANK_FILLED if j < lvl else extra_art.RANK_EMPTY
+                if scene_art.place(surf, key, *rect.center) is None:
+                    pygame.draw.rect(surf, (255, 190, 60) if j < lvl else (70, 66, 80), rect, border_radius=2)
             if lvl >= u["max"]:
                 surf.blit(fonts.s.render("MAX", True, (150, 200, 150)), (x0 + 380, y + 22))
             elif self.g.player.sparks >= u["cost"][lvl]:

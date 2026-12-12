@@ -1,6 +1,6 @@
 # EMBERFALL
 
-A keyboard-and-mouse 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. All runtime art and sound are generated locally; review assets are not required to play.
+A keyboard-and-mouse 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. The game loads editable runtime artwork from `art/`; procedural art is a fallback. The review gallery is not used by the game.
 
 ## Launch on Windows
 
@@ -13,6 +13,10 @@ Install the dependency once, then double-click `run.bat` or run `python main.py`
 
 - Choose **Settings > CRT** from the title or pause menu. Subtle is the default; Off and Strong are also available. Your selection persists separately from game progress in `display.json`. `run.bat off` and `run.bat strong` supply a startup override.
 - When running Python directly, set `EMBERFALL_CRT=off|subtle|strong` (choose one value). For visual comparison use `EMBERFALL_LIGHTING=original|directional|atmospheric`; the pixel default is `atmospheric`.
+
+## Edit the artwork
+
+Open a PNG under [`art/`](art/README.md), edit and save it, then press **F5** in the game. The [artist guide](art/README.md) covers importing new PNGs, replacing animations, resolution, and anchors.
 
 ## Play
 

@@ -8,6 +8,8 @@ import sys
 import random
 import pygame
 import combat
+import art_assets
+import scene_art
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from data import (VIEW_W, VIEW_H, WORLD_W, WEAPONS, GROUND_Y, BOSS_X, ARENA_START,
@@ -114,6 +116,8 @@ class Game:
         self._pause_notice = None
         self._save_warning_until = 0
         self._pixel_world = None
+        self._art_notice = None
+        self._art_reload_event = False
         from presentation import CRT, preset
         self.crt_style = preset('EMBERFALL_CRT', None, CRT, savegame.load_crt())
 
@@ -243,6 +247,23 @@ class Game:
         for selected in ('subtle', 'strong'):
             crt_mask(selected)
         return True
+
+    def reload_art(self):
+        """Replace both art sets and the baked world together, without touching the run."""
+        from pixel_world import PixelWorld
+
+        actors = art_assets.prepare_reload()
+        scenes = scene_art.prepare_reload()
+        previous = scene_art.library()
+        scene_art.activate(scenes)
+        try:
+            world = PixelWorld(self.level) if self._pixel_world is not None else None
+        except Exception:
+            scene_art.activate(previous)
+            raise
+        art_assets.activate(actors)
+        self._pixel_world = world
+        hud.instrument_plate.cache_clear()
 
     # ------------------------------------------------------------- saving --
     def collect_save(self):
@@ -634,6 +655,7 @@ class Game:
     def render(self, surf, *, lighting=None, crt=None, scene_time=None):
         if self.state == "menu":
             self._draw_title(surf)
+            self._draw_art_notice(surf)
             return
         if self.player is None:          # settings/controls from title menu - no world yet
             surf.fill((10, 8, 14))
@@ -641,6 +663,7 @@ class Game:
                 hud.ControlsScreen().draw(surf, self.fonts)
             else:
                 self.settings.draw(surf, self.fonts)
+            self._draw_art_notice(surf)
             return
         output = surf
         t = pygame.time.get_ticks() / 1000.0 if scene_time is None else scene_time
@@ -661,7 +684,18 @@ class Game:
             center = (int(pr["x"] - ox), int(pr["y"] - oy))
             if not (-pr["r"] < center[0] < VIEW_W+pr["r"] and -pr["r"] < center[1] < VIEW_H+pr["r"]):
                 continue
-            if pr.get("style") == "arc":
+            style = pr.get("style", "bolt")
+            key = 'arc_heavy' if style == 'arc' and pr['r'] >= 10 else style
+            image = scene_art.frame(f"fx/projectile/{key}", time=t)
+            if image is not None:
+                import math
+                if style in ('arc', 'wave'):
+                    angle = (-math.degrees(math.atan2(pr['vy'], pr['vx'])) if style == 'arc'
+                             else 0 if pr['vx'] > 0 else 180)
+                    image = pygame.transform.rotate(image, angle)
+                surf.blit(image, image.get_rect(center=center))
+                continue
+            if style == "arc":
                 length = .04 if pr["r"] >= 10 else .027
                 tail = (center[0] - pr["vx"] * length, center[1] - pr["vy"] * length)
                 pygame.draw.line(surf, pr["color"], tail, center, pr["r"])
@@ -757,6 +791,12 @@ class Game:
             else:
                 self.settings.draw(surf, self.fonts)
 
+        self._draw_art_notice(surf)
+
+    def _draw_art_notice(self, surf):
+        if self._art_notice and self.clock < self._art_notice[1]:
+            hud.notice(surf, self.fonts, self._art_notice[0], dy=-18)
+
     def _center_text(self, surf, txt, col, size, dy=0):
         f = self.fonts.xl if size >= 60 else (self.fonts.l if size >= 40 else (self.fonts.m if size >= 28 else self.fonts.s))
         img = f.render(txt, True, col)
@@ -764,20 +804,22 @@ class Game:
 
     def _draw_title(self, surf):
         t = pygame.time.get_ticks() / 1000.0
-        sky = pygame.Surface((VIEW_W, VIEW_H))
-        for y in range(VIEW_H):
-            f = y / VIEW_H
-            c = tuple(int(a + (b - a) * f) for a, b in zip((12, 9, 24), (58, 26, 28)))
-            pygame.draw.line(sky, c, (0, y), (VIEW_W, y))
+        sky = scene_art.frame("hud/title_background", time=t)
+        if sky is None:
+            sky = _title_sky()
         surf.blit(sky, (0, 0))
+        spark = scene_art.frame("hud/title_ember", time=t)
         for i in range(40):
             x = int((i * 173 + t * 20) % VIEW_W)
             y = int(VIEW_H - ((i * 97 + t * 40) % VIEW_H))
-            pygame.draw.rect(surf, (255, 130, 40), (x, y, 2, 2))
-        title = self.fonts.xl.render("EMBERFALL", True, (255, 150, 60))
-        glow = pygame.transform.smoothscale(title, (title.get_width() + 8, title.get_height() + 8))
-        surf.blit(glow, (VIEW_W // 2 - glow.get_width() // 2, 120))
-        surf.blit(title, (VIEW_W // 2 - title.get_width() // 2, 124))
+            if spark is not None:
+                surf.blit(spark, (x,y))
+            else:
+                pygame.draw.rect(surf, (255, 130, 40), (x, y, 2, 2))
+        logo = scene_art.frame("hud/title_logo", time=t)
+        if logo is None:
+            logo = _title_logo(self.fonts)
+        surf.blit(logo, logo.get_rect(midtop=(VIEW_W//2,120)))
         sub = self.fonts.m.render("a side-scrolling hack & slash through the ash", True, (200, 180, 190))
         surf.blit(sub, (VIEW_W // 2 - sub.get_width() // 2, 205))
         items = ["New Game", "Continue" if savegame.exists() else "Continue (no save)",
@@ -822,6 +864,21 @@ class Game:
             i.release("jump")
 
 
+def _title_sky():
+    sky = pygame.Surface((VIEW_W, VIEW_H))
+    for y in range(VIEW_H):
+        color = tuple(int(a + (b-a)*y/VIEW_H) for a,b in zip((12,9,24),(58,26,28)))
+        pygame.draw.line(sky, color, (0,y), (VIEW_W,y))
+    return sky
+
+
+def _title_logo(fonts):
+    title = fonts.xl.render("EMBERFALL", True, (255,150,60))
+    glow = pygame.transform.smoothscale(title, (title.get_width()+8,title.get_height()+8))
+    glow.blit(title, (4,4))
+    return glow
+
+
 def _settings_screen(game):
     """Active SettingsScreen (title menu or pause sub-screen), else None."""
     if game.state == "settings":
@@ -840,6 +897,8 @@ def _prewarm(game, screen):
     game.render(screen)
     hud.notice(screen, game.fonts, "Preparing the ash road")
     pygame.display.flip()
+    art_assets.library()
+    scene_art.library()
     game.prepare_pixel()
 
 
@@ -866,6 +925,18 @@ def dispatch_input(game, ev, down_keys, down_buttons):
         if ev.key in down_keys:
             return
         down_keys.add(ev.key)
+        if ev.key == pygame.K_F5:
+            # Reload art only: the run, input buffers and camera are untouched.
+            # A broken manifest keeps the previous library instead of killing the loop.
+            try:
+                game.reload_art()
+                note = "Art library reloaded"
+            except (OSError, ValueError, KeyError, TypeError, IndexError, OverflowError, pygame.error) as exc:
+                print(f"Art reload rejected: {exc}", file=sys.stderr)
+                note = "Art reload failed - previous artwork kept; see console"
+            game._art_notice = (note, game.clock + 3.0)
+            game._art_reload_event = True
+            return
         k = KEYMAP.get(ev.key)
         if game.state != "play" and ev.key in (pygame.K_UP, pygame.K_DOWN):
             k = "up" if ev.key == pygame.K_UP else "down"
@@ -933,6 +1004,9 @@ def main():
             # settings/controls screens (from menu) handle keys directly
             if game.state in ("settings",):
                 pass
+            if game._art_reload_event:
+                clock.tick()  # disk decoding isn't gameplay time
+                game._art_reload_event = False
             game.update(dt)
             audio.update_ambience(game.player.x if game.state == 'play' else None)
             game.render(screen)

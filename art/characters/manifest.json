@@ -1,0 +1,1604 @@
+{
+ "actors": {
+  "ashling": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "attack": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/attack_00.png",
+      "enemies/ashling/attack_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "tell": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/tell_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "walk": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/ashling/walk_00.png",
+      "enemies/ashling/walk_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  },
+  "bulwark": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "attack": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/attack_00.png",
+      "enemies/bulwark/attack_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "tell": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/tell_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "walk": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/bulwark/walk_00.png",
+      "enemies/bulwark/walk_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  },
+  "herald": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "attack": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/attack_00.png",
+      "enemies/herald/attack_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "tell": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/tell_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "walk": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/herald/walk_00.png",
+      "enemies/herald/walk_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  },
+  "knight": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "arc": {
+     "durations": [
+      0.06,
+      0.06,
+      0.06,
+      0.06
+     ],
+     "frames": [
+      "knight/body/arc_draw_00.png",
+      "knight/body/arc_charge_00.png",
+      "knight/body/arc_hit_00.png",
+      "knight/body/arc_follow_00.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "arc_charge": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/arc_charge_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "arc_draw": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/arc_draw_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "arc_follow": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/arc_follow_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "arc_hit": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/arc_hit_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "blade": {
+     "durations": [
+      0.06,
+      0.06,
+      0.06,
+      0.06,
+      0.06
+     ],
+     "frames": [
+      "knight/body/blade_draw_00.png",
+      "knight/body/blade_cut_00.png",
+      "knight/body/blade_rise_00.png",
+      "knight/body/blade_finish_00.png",
+      "knight/body/blade_follow_00.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "blade_cut": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/blade_cut_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "blade_draw": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/blade_draw_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "blade_finish": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/blade_finish_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "blade_follow": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/blade_follow_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "blade_rise": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/blade_rise_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "breath": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/breath_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "crouch": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/crouch_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "dead": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/dead_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "dodge": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/dodge_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "fall": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/fall_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "guard": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/guard_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hammer": {
+     "durations": [
+      0.06,
+      0.06,
+      0.06,
+      0.06
+     ],
+     "frames": [
+      "knight/body/hammer_draw_00.png",
+      "knight/body/hammer_high_00.png",
+      "knight/body/hammer_hit_00.png",
+      "knight/body/hammer_follow_00.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "hammer_draw": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/hammer_draw_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hammer_follow": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/hammer_follow_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hammer_high": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/hammer_high_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hammer_hit": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/hammer_hit_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "jump": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/jump_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "lance": {
+     "durations": [
+      0.06,
+      0.06,
+      0.06
+     ],
+     "frames": [
+      "knight/body/lance_draw_00.png",
+      "knight/body/lance_hit_00.png",
+      "knight/body/lance_follow_00.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "lance_draw": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/lance_draw_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "lance_follow": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/lance_follow_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "lance_hit": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/lance_hit_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "land": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/land_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "lift": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/lift_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "locomotion": {
+     "durations": [
+      0.09,
+      0.09,
+      0.09,
+      0.09
+     ],
+     "frames": [
+      "knight/body/stride_00.png",
+      "knight/body/plant_00.png",
+      "knight/body/pass_00.png",
+      "knight/body/lift_00.png"
+     ],
+     "loop": true,
+     "progress": true
+    },
+    "pass": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/pass_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "plant": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/plant_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "stride": {
+     "durations": [
+      0.1
+     ],
+     "frames": [
+      "knight/body/stride_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body",
+    "weapon"
+   ],
+   "weapon_path": "knight/weapon/{set}/{dir}/{name}",
+   "weapon_sets": [
+    "blade",
+    "hammer",
+    "lance",
+    "arc"
+   ]
+  },
+  "skitter": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "attack": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/attack_00.png",
+      "enemies/skitter/attack_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "tell": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/tell_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "walk": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/skitter/walk_00.png",
+      "enemies/skitter/walk_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  },
+  "warden": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "approach_core0": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/approach_core0_00.png",
+      "warden/approach_core0_01.png",
+      "warden/approach_core0_02.png",
+      "warden/approach_core0_03.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "approach_core1": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/approach_core1_00.png",
+      "warden/approach_core1_01.png",
+      "warden/approach_core1_02.png",
+      "warden/approach_core1_03.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "approach_core2": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/approach_core2_00.png",
+      "warden/approach_core2_01.png",
+      "warden/approach_core2_02.png",
+      "warden/approach_core2_03.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "charge_core0_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core0_00_release.png",
+      "warden/charge_core0_01_release.png",
+      "warden/charge_core0_02_release.png",
+      "warden/charge_core0_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core1_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core1_00_release.png",
+      "warden/charge_core1_01_release.png",
+      "warden/charge_core1_02_release.png",
+      "warden/charge_core1_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core2_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core2_00_release.png",
+      "warden/charge_core2_01_release.png",
+      "warden/charge_core2_02_release.png",
+      "warden/charge_core2_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core5": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core5_00.png",
+      "warden/charge_core5_01.png",
+      "warden/charge_core5_02.png",
+      "warden/charge_core5_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core6": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core6_00.png",
+      "warden/charge_core6_01.png",
+      "warden/charge_core6_02.png",
+      "warden/charge_core6_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core7": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core7_00.png",
+      "warden/charge_core7_01.png",
+      "warden/charge_core7_02.png",
+      "warden/charge_core7_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core8": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core8_00.png",
+      "warden/charge_core8_01.png",
+      "warden/charge_core8_02.png",
+      "warden/charge_core8_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "charge_core9": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/charge_core9_00.png",
+      "warden/charge_core9_01.png",
+      "warden/charge_core9_02.png",
+      "warden/charge_core9_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "dying_core0": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/dying_core0_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "dying_core1": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/dying_core1_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "dying_core2": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/dying_core2_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "intro_core4": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/intro_core4_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "phase_core4": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/phase_core4_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "recover_core3": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "warden/recover_core3_00.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core0_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core0_00_release.png",
+      "warden/ring_core0_01_release.png",
+      "warden/ring_core0_02_release.png",
+      "warden/ring_core0_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core1_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core1_00_release.png",
+      "warden/ring_core1_01_release.png",
+      "warden/ring_core1_02_release.png",
+      "warden/ring_core1_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core2_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core2_00_release.png",
+      "warden/ring_core2_01_release.png",
+      "warden/ring_core2_02_release.png",
+      "warden/ring_core2_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core5": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core5_00.png",
+      "warden/ring_core5_01.png",
+      "warden/ring_core5_02.png",
+      "warden/ring_core5_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core6": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core6_00.png",
+      "warden/ring_core6_01.png",
+      "warden/ring_core6_02.png",
+      "warden/ring_core6_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core7": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core7_00.png",
+      "warden/ring_core7_01.png",
+      "warden/ring_core7_02.png",
+      "warden/ring_core7_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core8": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core8_00.png",
+      "warden/ring_core8_01.png",
+      "warden/ring_core8_02.png",
+      "warden/ring_core8_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "ring_core9": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/ring_core9_00.png",
+      "warden/ring_core9_01.png",
+      "warden/ring_core9_02.png",
+      "warden/ring_core9_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core0_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core0_00_release.png",
+      "warden/slam_core0_01_release.png",
+      "warden/slam_core0_02_release.png",
+      "warden/slam_core0_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core1_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core1_00_release.png",
+      "warden/slam_core1_01_release.png",
+      "warden/slam_core1_02_release.png",
+      "warden/slam_core1_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core2_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core2_00_release.png",
+      "warden/slam_core2_01_release.png",
+      "warden/slam_core2_02_release.png",
+      "warden/slam_core2_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core5": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core5_00.png",
+      "warden/slam_core5_01.png",
+      "warden/slam_core5_02.png",
+      "warden/slam_core5_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core6": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core6_00.png",
+      "warden/slam_core6_01.png",
+      "warden/slam_core6_02.png",
+      "warden/slam_core6_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core7": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core7_00.png",
+      "warden/slam_core7_01.png",
+      "warden/slam_core7_02.png",
+      "warden/slam_core7_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core8": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core8_00.png",
+      "warden/slam_core8_01.png",
+      "warden/slam_core8_02.png",
+      "warden/slam_core8_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "slam_core9": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/slam_core9_00.png",
+      "warden/slam_core9_01.png",
+      "warden/slam_core9_02.png",
+      "warden/slam_core9_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core0_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core0_00_release.png",
+      "warden/sweep_core0_01_release.png",
+      "warden/sweep_core0_02_release.png",
+      "warden/sweep_core0_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core1_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core1_00_release.png",
+      "warden/sweep_core1_01_release.png",
+      "warden/sweep_core1_02_release.png",
+      "warden/sweep_core1_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core2_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core2_00_release.png",
+      "warden/sweep_core2_01_release.png",
+      "warden/sweep_core2_02_release.png",
+      "warden/sweep_core2_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core5": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core5_00.png",
+      "warden/sweep_core5_01.png",
+      "warden/sweep_core5_02.png",
+      "warden/sweep_core5_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core6": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core6_00.png",
+      "warden/sweep_core6_01.png",
+      "warden/sweep_core6_02.png",
+      "warden/sweep_core6_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core7": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core7_00.png",
+      "warden/sweep_core7_01.png",
+      "warden/sweep_core7_02.png",
+      "warden/sweep_core7_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core8": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core8_00.png",
+      "warden/sweep_core8_01.png",
+      "warden/sweep_core8_02.png",
+      "warden/sweep_core8_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "sweep_core9": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/sweep_core9_00.png",
+      "warden/sweep_core9_01.png",
+      "warden/sweep_core9_02.png",
+      "warden/sweep_core9_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core0_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core0_00_release.png",
+      "warden/volley_core0_01_release.png",
+      "warden/volley_core0_02_release.png",
+      "warden/volley_core0_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core1_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core1_00_release.png",
+      "warden/volley_core1_01_release.png",
+      "warden/volley_core1_02_release.png",
+      "warden/volley_core1_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core2_release": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core2_00_release.png",
+      "warden/volley_core2_01_release.png",
+      "warden/volley_core2_02_release.png",
+      "warden/volley_core2_03_release.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core5": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core5_00.png",
+      "warden/volley_core5_01.png",
+      "warden/volley_core5_02.png",
+      "warden/volley_core5_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core6": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core6_00.png",
+      "warden/volley_core6_01.png",
+      "warden/volley_core6_02.png",
+      "warden/volley_core6_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core7": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core7_00.png",
+      "warden/volley_core7_01.png",
+      "warden/volley_core7_02.png",
+      "warden/volley_core7_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core8": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core8_00.png",
+      "warden/volley_core8_01.png",
+      "warden/volley_core8_02.png",
+      "warden/volley_core8_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    },
+    "volley_core9": {
+     "durations": [
+      0.12,
+      0.12,
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "warden/volley_core9_00.png",
+      "warden/volley_core9_01.png",
+      "warden/volley_core9_02.png",
+      "warden/volley_core9_03.png"
+     ],
+     "loop": false,
+     "progress": true
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  },
+  "wick": {
+   "anchor": [
+    48,
+    76
+   ],
+   "canvas": [
+    96,
+    78
+   ],
+   "clips": {
+    "attack": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/attack_00.png",
+      "enemies/wick/attack_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "collapse": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/collapse_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "hurt": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/hurt_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "idle": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/idle_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "tell": {
+     "durations": [
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/tell_00.png"
+     ],
+     "loop": true,
+     "progress": false
+    },
+    "walk": {
+     "durations": [
+      0.12,
+      0.12
+     ],
+     "frames": [
+      "enemies/wick/walk_00.png",
+      "enemies/wick/walk_01.png"
+     ],
+     "loop": true,
+     "progress": false
+    }
+   },
+   "display": [
+    192,
+    156
+   ],
+   "layers": [
+    "body"
+   ]
+  }
+ },
+ "version": 2
+}

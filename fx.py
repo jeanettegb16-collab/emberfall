@@ -2,6 +2,8 @@
 import math
 import random
 import pygame
+import extra_art
+import scene_art
 
 
 class Particle:
@@ -79,19 +81,27 @@ class FX:
     # --------------------------------------------------------------- draw --
     def draw(self, surf, pixel=False):
         ox, oy = self.cam.offset()
+        extra_spark = scene_art.frame(extra_art.SPARK) if pixel else None
         for p in self.parts:
             if not ox-8 < p.x < ox+surf.get_width()+8 or not oy-8 < p.y < oy+surf.get_height()+8:
                 continue
             f = max(0.0, p.life / p.max)
             s = max(1, int(p.size * f))
             c = tuple(int(v * (0.4 + 0.6 * f)) for v in p.color)
-            pygame.draw.rect(surf, c, (int(p.x - ox), int(p.y - oy), s, s))
+            if extra_spark is not None:
+                surf.blit(extra_spark, extra_spark.get_rect(center=(int(p.x - ox), int(p.y - oy))))
+            else:
+                pygame.draw.rect(surf, c, (int(p.x - ox), int(p.y - oy), s, s))
         if pixel:
             for x,y,c,life,heavy in self.impacts:
                 xx,yy=int(x-ox),int(y-oy)
                 if not (-32<xx<surf.get_width()+32 and -32<yy<surf.get_height()+32):
                     continue
                 f=life/(.12 if heavy else .085)
+                ring = scene_art.frame(extra_art.IMPACT, progress=1 - f)
+                if ring is not None:
+                    surf.blit(ring, ring.get_rect(center=(xx, yy)))
+                    continue
                 r=int((1-f)*18)+(10 if heavy else 4)
                 for dx,dy in ((1,0),(0,1),(.7,.7),(-.7,.7)):
                     pygame.draw.line(surf,c,(xx-dx*r,yy-dy*r),(xx+dx*r,yy+dy*r),2)

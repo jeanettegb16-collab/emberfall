@@ -342,6 +342,7 @@ class Player:
         f = self.facing
         if pixel:
             from game_sprites import knight, knight_pose, place, strike_trail
+            import art_assets
 
             if self.hp <= 0 and self.death_visual_y is not None:
                 y = int(self.death_visual_y - oy)
@@ -355,7 +356,26 @@ class Player:
             if a and a["weapon"] == "arc":
                 ax, ay = a["aim"]
                 direction = round(math.atan2(ay, ax * f) * 8 / math.tau) % 8
-            place(surf, knight(pose, self.wkey, f, direction), x, y)
+            # The pose always comes from knight_pose; a shipped clip only ever
+            # advances inside the phase that is already running. A manifest may
+            # author an explicit phase sequence later, but nothing needs one yet.
+            clip, progress = pose, None
+            if a and self.hp > 0:
+                attack_slot = f"{a['weapon']}_{a['phase']}"
+                if art_assets.has_clip('knight', attack_slot):
+                    clip = attack_slot
+                progress = max(0., min(1., a["t"] / max(.001, a["data"][a["phase"]])))
+            elif pose in ('stride','plant','pass','lift'):
+                # Locomotion is a distance-driven progress clip: the stride cycle
+                # advances with ground travelled, never with wall time.
+                clip = "locomotion"
+                progress = self.walk_phase % 1.0
+            image = art_assets.frame("knight", clip, time=time, facing=f, weapon=self.wkey,
+                                     direction=direction, progress=progress)
+            if image is not None:
+                art_assets.place(surf, "knight", clip, x, y, image, facing=f)
+            else:
+                place(surf, knight(pose, self.wkey, f, direction), x, y)
             return
         crouch_y = y + 12 if self.crouching else y
         walk = math.sin(self.walk_phase * math.pi) * (1 if abs(self.vx) > 30 and self.on_ground else 0)
