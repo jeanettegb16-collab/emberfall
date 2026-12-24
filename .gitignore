@@ -1,0 +1,9 @@
+.aider*
+__pycache__/
+*.pyc
+# Local runtime state
+display.json
+savegame.json
+# Generated review output
+dnb_output/
+shot_*.png

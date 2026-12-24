@@ -980,9 +980,24 @@ def dispatch_input(game, ev, down_keys, down_buttons):
 
 def main():
     os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+    # Prefer the real Windows display driver. SDL otherwise may silently use the
+    # offscreen "dummy" driver (unset, or inherited as dummy), so set_mode
+    # succeeds, the loop runs forever and no window ever appears. main() is the
+    # interactive entry point and always wants a real window; the headless test
+    # path sets its own driver and never calls main(). An explicit non-dummy
+    # override (e.g. opengl) is still respected.
+    if os.name == "nt" and os.environ.get("SDL_VIDEODRIVER", "").lower() in ("", "dummy"):
+        os.environ["SDL_VIDEODRIVER"] = "windows"
     pygame.mixer.pre_init(22050, -16, 1, 512, allowedchanges=0)
     pygame.init()
-    screen = pygame.display.set_mode((VIEW_W, VIEW_H))
+    try:
+        screen = pygame.display.set_mode((VIEW_W, VIEW_H))
+    except pygame.error:
+        # Real driver unavailable; drop the override and let SDL auto-detect.
+        os.environ.pop("SDL_VIDEODRIVER", None)
+        pygame.quit()
+        pygame.init()
+        screen = pygame.display.set_mode((VIEW_W, VIEW_H))
     pygame.display.set_caption("EMBERFALL")
     audio = Audio()
     fonts = hud.Fonts()
@@ -1012,6 +1027,11 @@ def main():
             game.render(screen)
             pygame.display.flip()
             game.inp.end_frame()
+    except Exception:
+        # Surface startup/loop crashes instead of leaving a silent frozen window.
+        import traceback
+        traceback.print_exc()
+        raise
     finally:
         _shutdown()
     return 0

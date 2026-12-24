@@ -2,7 +2,18 @@
 
 A keyboard-and-mouse 2D action platformer. Cross the Ashen Gate, choose an upper or lower route through the Foundry Ruins, climb the Ember Spire, and defeat the Furnace Warden. The game loads editable runtime artwork from `art/`; procedural art is a fallback. The review gallery is not used by the game.
 
-## Launch on Windows
+## Run the game
+
+The only dependency is [pygame-ce](https://pyga.me/):
+
+```bash
+python -m pip install pygame-ce
+python main.py
+```
+
+### Windows
+
+Double-click `run.bat`, or from the project folder:
 
 ```bat
 python -m pip install pygame-ce
@@ -17,6 +28,10 @@ Install the dependency once, then double-click `run.bat` or run `python main.py`
 ## Edit the artwork
 
 Open a PNG under [`art/`](art/README.md), edit and save it, then press **F5** in the game. The [artist guide](art/README.md) covers importing new PNGs, replacing animations, resolution, and anchors.
+
+## Audio
+
+All sound is synthesized at startup; no audio files are needed. The title screen is silent by design — music and ambience begin when you start a run (New Game or Continue). Menu sounds play on keypress. Music and SFX volumes are fixed; if you hear nothing in-game, check the Windows volume mixer for Python.
 
 ## Play
 
