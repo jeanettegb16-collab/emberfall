@@ -214,3 +214,22 @@ class Audio:
         if self.ok and self.music is not None:
             self.music.stop()
             self.music_playing = False
+
+    def test_sound(self):
+        """Play a loud burst at full volume to verify the output device."""
+        if not self.ok:
+            return
+        for name in ("boom", "roar"):
+            s = self.sounds.get(name)
+            if s is not None:
+                s.set_volume(1.0)
+                s.play()
+
+    @staticmethod
+    def device_name():
+        """Name of the default output device, or None if unavailable."""
+        try:
+            from pycaw.pycaw import AudioUtilities
+            return AudioUtilities.GetSpeakers().FriendlyName
+        except Exception:
+            return None

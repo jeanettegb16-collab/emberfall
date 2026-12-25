@@ -31,7 +31,7 @@ Open a PNG under [`art/`](art/README.md), edit and save it, then press **F5** in
 
 ## Audio
 
-All sound is synthesized at startup; no audio files are needed. The title screen is silent by design — music and ambience begin when you start a run (New Game or Continue). Menu sounds play on keypress. Music and SFX volumes are fixed; if you hear nothing in-game, check the Windows volume mixer for Python.
+All sound is synthesized at startup; no audio files are needed. The title screen is silent by design — music and ambience begin when you start a run (New Game or Continue). Menu sounds play on keypress. The title menu has a **Test Sound** option that plays a loud burst at full volume, and a status line under the menu shows whether audio is on and which output device it uses (e.g. `audio: OK -> Altavoces (Logitech G733 Gaming Headset)`). If you hear nothing in-game, run Test Sound first: if it is also silent, check the Windows volume mixer for the Python process, your default output device, and any headset software mute. The device name comes from the optional [pycaw](https://pypi.org/project/pycaw/) package (`python -m pip install pycaw`); without it the game still plays but the status line omits the device name.
 
 ## Play
 

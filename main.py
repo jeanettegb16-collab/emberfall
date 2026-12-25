@@ -567,7 +567,7 @@ class Game:
     def _menu_key(self, k, down):
         if not down:
             return
-        items = ["New Game", ("Continue", savegame.exists()), "Controls", "Settings", "Quit"]
+        items = ["New Game", ("Continue", savegame.exists()), "Controls", "Settings", "Test Sound", "Quit"]
         n = len(items)
         if k == "up":
             self.menu_sel = (self.menu_sel - 1) % n
@@ -592,6 +592,8 @@ class Game:
             elif name == "Settings":
                 self.settings = hud.SettingsScreen(self.audio, self)
                 self.state = "settings"
+            elif name == "Test Sound":
+                self.audio.test_sound()
             elif name == "Quit":
                 pygame.event.post(pygame.Event(pygame.QUIT))
 
@@ -823,12 +825,16 @@ class Game:
         sub = self.fonts.m.render("a side-scrolling hack & slash through the ash", True, (200, 180, 190))
         surf.blit(sub, (VIEW_W // 2 - sub.get_width() // 2, 205))
         items = ["New Game", "Continue" if savegame.exists() else "Continue (no save)",
-                 "Controls", "Settings", "Quit"]
+                 "Controls", "Settings", "Test Sound", "Quit"]
         for i, name in enumerate(items):
             en = not (i == 1 and not savegame.exists())
             col = (255, 230, 180) if i == self.menu_sel else ((190, 185, 200) if en else (90, 86, 100))
             img = self.fonts.l.render(("> " if i == self.menu_sel else "   ") + name, True, col)
             surf.blit(img, (VIEW_W // 2 - 100, 300 + i * 52))
+        dev = self.audio.device_name()
+        status = f"audio: {'OK' if self.audio.ok else 'OFF'} -> {dev}" if dev else f"audio: {'OK' if self.audio.ok else 'OFF'}"
+        st = self.fonts.s.render(status, True, (110, 160, 120) if self.audio.ok else (200, 110, 110))
+        surf.blit(st, (VIEW_W // 2 - st.get_width() // 2, 300 + len(items) * 52 + 6))
         ver = self.fonts.s.render("v1.0 - built from scratch: own loop, physics, combat, AI, procedural audio",
                                   True, (120, 114, 130))
         surf.blit(ver, (VIEW_W // 2 - ver.get_width() // 2, VIEW_H - 36))
